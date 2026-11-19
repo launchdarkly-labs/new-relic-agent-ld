@@ -140,10 +140,13 @@ class LDApi:
                 return None
             raise
 
+    def create_metric(self, body: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", f"/api/v2/metrics/{self.project}", body=body)
+
     def list_metrics(self, query: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         params: dict[str, Any] = {"limit": limit}
         if query:
-            params["filter"] = f"query:{query}"
+            params["filter"] = f'query equals "{query}"'
         data = self._request("GET", f"/api/v2/metrics/{self.project}", params=params)
         return data.get("items", [])
 

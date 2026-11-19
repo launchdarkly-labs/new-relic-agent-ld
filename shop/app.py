@@ -45,6 +45,10 @@ redis_client: redis.Redis = redis.Redis.from_url(
     socket_connect_timeout=0.5,
 )
 failure_reader = FailureModeReader(redis_client)
+if os.environ.get("SHOP_EXPORT_STATS", "").lower() == "true":
+    from shop import export_stats
+
+    export_stats.install()
 ld_client = init_ld_client()
 _publish_warned = False
 

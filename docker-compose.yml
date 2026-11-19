@@ -16,6 +16,11 @@ services:
     env_file: ${ENV_FILE:-.env}
     environment:
       REDIS_URL: redis://redis:6379/0
+      # The agent's default sampler keeps about 10 traces a minute. LaunchDarkly needs every
+      # request's spans, so sample every trace. See docs/spike-results.md.
+      NEW_RELIC_DISTRIBUTED_TRACING_SAMPLER_ROOT: always_on
+      NEW_RELIC_SPAN_EVENTS_MAX_SAMPLES_STORED: "10000"
+      SHOP_EXPORT_STATS: ${SHOP_EXPORT_STATS:-true}
     ports:
       - "8080:8080"
     depends_on:

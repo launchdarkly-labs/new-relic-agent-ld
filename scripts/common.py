@@ -43,4 +43,5 @@ def metric_keys() -> list[str]:
 
 def setup_logging() -> logging.Logger:
     configure_logging(os.environ.get("LOG_LEVEL", "INFO"))
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     return logging.getLogger("scripts")

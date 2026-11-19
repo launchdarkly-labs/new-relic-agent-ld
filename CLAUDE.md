@@ -50,7 +50,11 @@ Create these as you build, and keep this list accurate.
 - `make setup`: run `scripts/setup_ld.py`
 - `make test`: unit tests
 - `make round FAILURE=latency SEVERITY=2`: run one full round from the command line
-- `make soak`: four-hour soak test
+- `make soak`: four-hour soak test (Milestone 6, not built yet)
+- `make lint`: `ruff format` and `ruff check`
+- `make spike-local`: offline proof of the agent hook's behaviour
+- `make spike-nrql`: New Relic queries for attribute names and cost
+- `make spike-schedule`: probe the shortest release step
 
 ## Conventions
 

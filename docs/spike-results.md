@@ -1,21 +1,141 @@
 # Milestone 0: spike results
 
-Status on 2026-11-19: **partial**. Everything that can be settled from the docs, the package
-source, and an offline run is settled below. Questions 1, 2, 3, 4, 7, and 8 need a live run
-against LaunchDarkly and New Relic, which needs the credentials listed at the end.
+Status on 2026-11-19: **stopped at questions 1 and 2**, as the spec requires. The agent forwards
+spans and LaunchDarkly's endpoint accepts them, but no `otel.*` metric event reached the project,
+so a guarded rollout cannot start. A control with OpenTelemetry-shaped spans failed the same way,
+which points at the project's observability setup, not yet at the span shape. Questions 3
+(partly), 4, and 8 (partly) are blocked behind this.
 
 ## Scorecard
 
 | # | Question | Status | Short answer |
 |---|---|---|---|
-| 1 | Traces from the agent reach LaunchDarkly with `feature_flag.key`? | needs live run | Forwarding path confirmed in agent source. Live check pending. |
-| 2 | `otel.http.latency`, `otel.http.5XX`, `otel.http.error` arrive, attributed to flag and variation? | needs live run | At risk. The agent forwards New Relic attribute names, not OpenTelemetry ones. See below. |
-| 3 | Guarded rollout start and stop through the REST API? Shortest schedule? | API shape confirmed | Environment releases (beta) API, not the Update feature flag endpoint. Minimum step duration pending. |
-| 4 | Time to automatic rollback per failure mode and severity? | needs live run | Scripts ready. |
-| 5 | Multi-context of `user` and `request` with the agent's hook? | **answered: no** | The hook writes an empty `feature_flag.context.id` for a multi-context. Use a single `user` context. |
-| 6 | Second flag evaluation overwrites the first flag's attributes? | **answered: yes** | Same attribute keys on the same span. One evaluation per transaction stands. |
-| 7 | New Relic attribute names for variation, status, duration? | code-level answer | `feature_flag.result.value`, `http.statusCode` (and `response.status`), `duration`. NRQL confirmation pending. |
-| 8 | Cost of one hour of swarm traffic? | needs live run | NRQL queries ready. LaunchDarkly volume will be reported as forwarded span count. |
+| 1 | Traces from the agent reach LaunchDarkly with `feature_flag.key`? | **unconfirmed** | Exported with gRPC success, about 4,470 flag-carrying spans per 30 s. The project's trace usage stays empty, so ingestion is not proven. Needs a look at Traces in the UI. |
+| 2 | `otel.*` metric events arrive? | **failed so far** | No events after 25 minutes of traffic. Release start fails its health checks. Control traffic also produced none. |
+| 3 | Guarded rollout through the REST API? Shortest schedule? | API confirmed live | The start call reaches health checks and returns the documented `health_checks_failed`. Minimum step not measured. |
+| 4 | Time to automatic rollback? | blocked by 2 | |
+| 5 | Multi-context with the agent's hook? | **answered: no** | Empty `feature_flag.context.id`. Use a single `user` context. |
+| 6 | Second evaluation overwrites? | **answered: yes** | One evaluation per transaction stands. |
+| 7 | New Relic attribute names? | **answered live** | See "New Relic attribute names". Flag and HTTP attributes are on different spans. |
+| 8 | Cost of an hour of traffic? | partly answered | New Relic about 0.4 GB per hour at the span cap. LaunchDarkly about 6.4 million spans per hour at 150 requests per second. |
+
+## Live run, 2026-11-19
+
+Setup: project `break-the-release`, environment `production`, 3,000 swarm users at 150 requests
+per second, single `user` context, agent 14.2.0.
+
+**What worked**
+
+- `make setup` created the flag, turned it on, and added the rollout rule. `user` context kind
+  shows `lastSeen` after traffic began.
+- shop logged `ldclient hooks: ['newrelic-hook']` and the SDK initialized.
+- New Relic received transactions and spans with all `feature_flag.*` attributes. The agent's
+  "harvest thread" warning is a false alarm, as predicted.
+- The plugin's exporter reported, per 30 seconds: about 53,000 spans, all `SUCCESS`, about 4,470
+  carrying `feature_flag.key`. That is every request. No export errors, no rate limiting.
+
+**Finding: the agent's default sampler starves LaunchDarkly**
+
+With default settings New Relic kept about 10 traces per minute out of 9,000 requests. The
+plugin's tracer provider uses a parent-based sampler, and the agent passes its own sampled flag
+on each forwarded span, so child spans of unsampled transactions are dropped. The flag attributes
+live on a child span. Fix, now set in `docker-compose.yml`:
+
+```
+NEW_RELIC_DISTRIBUTED_TRACING_SAMPLER_ROOT=always_on
+NEW_RELIC_SPAN_EVENTS_MAX_SAMPLES_STORED=10000
+```
+
+After this, New Relic stores 10,000 spans per minute (its cap) and LaunchDarkly is sent all of
+them. This setting is required for the demo and is in neither vendor's integration doc.
+
+**Finding: the `otel.*` metrics did not exist and get no events**
+
+- After 10 minutes of full traffic the project had no metrics at all. Nothing was autogenerated.
+- The docs say "You can also create these metrics manually", so `setup_ld.py` now creates three
+  metrics on the event keys `otel.http.latency` (numeric, average, by user), `otel.http.5XX`, and
+  `otel.http.error` (binary, by user).
+- Fifteen minutes later all three still had `lastSeen: null`. A guarded release start returned:
+
+```json
+{"code": "health_checks_failed", "failingChecks": [
+  {"kind": "metric_events_any", "metricKey": "otel.http.latency",
+   "message": "Metric \"otel.http.latency\" has no recent events."},
+  {"kind": "metric_events_with_context", "metricKey": "otel.http.latency",
+   "message": "Context kind \"user\" is not tracked by metric \"otel.http.latency\"."}]}
+```
+
+  Latency should produce an event for every HTTP request, so this is not a "no failures yet"
+  effect.
+
+**Control: OpenTelemetry-shaped spans also produce nothing**
+
+`scripts/spike_control_otel.py` sent 3,000 spans with no New Relic agent in the process: kind
+SERVER, `http.request.method`, `http.route`, `http.response.status_code`, and a `feature_flag`
+span event written by LaunchDarkly's own hook, through the same plugin and SDK key. Five minutes
+later the metrics still had no events. So the missing events are not explained by the New
+Relic span shape alone.
+
+**Trace usage for the project is empty**
+
+`GET /api/v2/usage/observability/traces` (beta) shows millions of traces for the account today,
+but an empty series when filtered to `break-the-release`, after about two million spans were
+exported from it. Either per-project usage lags, or the project's traces are accepted at the
+endpoint and then dropped.
+
+**Most likely causes, in order**
+
+1. Observability is not enabled for this project or account plan, so traces are dropped after
+   the endpoint accepts them. The integration doc says "Enable observability in the billing page."
+2. The trace-to-metric pipeline needs a setting or an early-access flag on the account.
+3. Ingestion is working but slow, and both usage and metric events lag by more than 25 minutes.
+4. Only if 1 to 3 are ruled out: the pipeline does not read New Relic-shaped spans. The forwarded
+   entry span is kind INTERNAL, status UNSET, with `http.statusCode` and `response.status`, and no
+   `http.route`, no `feature_flag` span event, and no `feature_flag.context.key`.
+
+**What Kevin can check in the LaunchDarkly UI**
+
+- Observability, Traces, for project `break-the-release`: are there traces for services
+  `break-the-release-shop` and `break-the-release-control` around 19:30 to 19:50 UTC?
+- If yes: open one from each service and compare. Does the control trace show a flag evaluation
+  and the shop trace not?
+- Metrics list: do the three `otel.*` metrics show events now?
+- Project and billing settings: is observability on for this project?
+
+No `track()` call, custom event, or sidecar was added. The control script is a diagnostic and
+is not used by `shop`.
+
+## New Relic attribute names (question 7)
+
+Confirmed with NRQL against `Span`:
+
+| Need | Attribute | Span it is on |
+|---|---|---|
+| Variation | `feature_flag.result.value` (`v1`, `v2`) | the view function span, `name = 'Function/shop.app:checkout'` with `code.function = 'checkout'` |
+| Flag key, context | `feature_flag.key`, `feature_flag.context.id` | same |
+| HTTP status | `http.statusCode` (numeric), `response.status` (string) | the entry span, `nr.entryPoint = true` |
+| Duration | `duration` (seconds), `duration.ms` | every span |
+| Errors | `error.class`, `error.message` | span where raised |
+
+The flag attributes and the HTTP status are on different spans of the same trace. A single
+`FACET feature_flag.result.value` query gives latency by variation (the view span's duration is
+within a millisecond of the request's) but not status by variation. For error rate by variation
+the wall panel needs either a join on `trace.id` or the status on the same span. To be settled
+in Milestone 5; adding a custom attribute in `shop` would be the simple route.
+
+Sample from the live run, 30 minutes, all `v1`: 14,198 flag spans, average 23.7 ms, P95 37.6 ms.
+
+## Cost (question 8, partial)
+
+At 150 requests per second with always-on sampling:
+
+| Where | Volume | Note |
+|---|---|---|
+| New Relic | 0.187 GB in about 30 minutes, so roughly 0.4 GB per hour | 10,000 spans per minute cap plus 1,200 transaction events per minute |
+| LaunchDarkly | about 107,000 spans per minute, 6.4 million per hour | 12 spans per request; the agent forwards every span of every transaction |
+
+The LaunchDarkly number is large for a booth day. An ingestion filter in the project's
+observability settings, or fewer function spans in `shop`, would cut it. Not tuned yet.
 
 ## Where the docs and the spec disagree
 
@@ -185,26 +305,15 @@ Two notes from the smoke run:
 - Running gunicorn directly on macOS crashed workers with an Objective-C fork-safety error. Not a
   demo problem; the containers are Linux. Use Compose for local runs.
 
-## What the live run needs
-
-In `.env` (see `.env.example`):
-
-- `LD_SDK_KEY`, `LD_API_TOKEN` (writer on the project), `LD_PROJECT_KEY`, `LD_ENV_KEY`.
-  Observability must be enabled on the project in LaunchDarkly.
-- `NEW_RELIC_LICENSE_KEY`, `NEW_RELIC_USER_KEY`, `NEW_RELIC_ACCOUNT_ID`.
-
-Then, in order:
+## How to rerun
 
 ```
-make setup                                  # flag, rule, context kinds, metric keys
-make up                                     # redis, shop, swarm
-make spike-nrql                             # after ~5 min: attribute names, counts
-make spike-schedule                         # shortest accepted step
-make round FAILURE=5xx SEVERITY=3 STEPS=10:60,25:60,50:60
-make round FAILURE=latency SEVERITY=3 ...
-make round FAILURE=error SEVERITY=3 ...
-make round FAILURE=none SEVERITY=0 ...      # control: should complete, not revert
+make setup            # flag, rule, context kinds, metrics
+make up               # redis, shop, swarm (always-on sampling, export stats in the shop log)
+make spike-nrql       # New Relic attribute names and counts
+make round FAILURE=latency SEVERITY=3 STEPS=10:60,25:60,50:60
+make down
 ```
 
-Each round writes `docs/spike-runs/<ts>-<failure>-s<severity>.json` with the poll history and
-`time_to_catch_s`. Results for questions 1 to 4, 7, and 8 go into this file once they exist.
+`scripts/spike_ld_status.py` prints the project's metrics, trace usage, and context kinds.
+Each round writes `docs/spike-runs/<ts>-<failure>-s<severity>.json`.
