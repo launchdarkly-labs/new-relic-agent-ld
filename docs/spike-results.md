@@ -10,7 +10,7 @@ which points at the project's observability setup, not yet at the span shape. Qu
 
 | # | Question | Status | Short answer |
 |---|---|---|---|
-| 1 | Traces from the agent reach LaunchDarkly with `feature_flag.key`? | **unconfirmed** | Exported with gRPC success, about 4,470 flag-carrying spans per 30 s. The project's trace usage stays empty, so ingestion is not proven. Needs a look at Traces in the UI. |
+| 1 | Traces from the agent reach LaunchDarkly with `feature_flag.key`? | **ingestion confirmed** | Exported with gRPC success, and usage shows 417,960 traces for the project on 2026-11-19 (the usage API lags a day). The attribute still needs a look in the Traces UI. |
 | 2 | `otel.*` metric events arrive? | **failed so far** | No events after 25 minutes of traffic. Release start fails its health checks. Control traffic also produced none. |
 | 3 | Guarded rollout through the REST API? Shortest schedule? | API confirmed live | The start call reaches health checks and returns the documented `health_checks_failed`. Minimum step not measured. |
 | 4 | Time to automatic rollback? | blocked by 2 | |
@@ -104,6 +104,26 @@ endpoint and then dropped.
 
 No `track()` call, custom event, or sidecar was added. The control script is a diagnostic and
 is not used by `shop`.
+
+## Rerun on 2026-11-20 with `launchdarkly-observability` 1.4.1
+
+Same setup, plugin 1.4.1, eight minutes of traffic at 150 requests per second.
+
+- Export unchanged: about 54,000 spans per 30 s, all `SUCCESS`, about 4,500 with
+  `feature_flag.key`. No export errors.
+- All three `otel.*` metrics still have `lastSeen: null`. The release health check still fails
+  with "Metric otel.http.latency has no recent events."
+- **New evidence: LaunchDarkly did ingest the traces.** The usage API lags by about a day. It
+  now reports 417,960 traces for `break-the-release` on 2026-11-19, which matches the requests
+  sent that day. So cause 1 above (traces dropped, observability off) is ruled out.
+
+Revised reading: traces arrive and are counted, but nothing converts them to `otel.*` metric
+events. Because the OpenTelemetry-shaped control also produced none, the conversion looks
+switched off or unavailable for this project or account, and the New Relic span shape has still
+not been tested against a working pipeline. The plugin version is not a factor.
+
+Question 1 moves to: ingestion confirmed by usage count; `feature_flag.key` visible in the
+LaunchDarkly Traces UI still to be confirmed by eye.
 
 ## New Relic attribute names (question 7)
 
