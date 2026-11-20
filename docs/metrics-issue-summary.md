@@ -7,9 +7,8 @@ in `docs/spike-results.md`.
 
 We are testing the New Relic Python agent integration with LaunchDarkly for a guarded rollout
 demo. Traces reach LaunchDarkly and are counted in usage, but no `otel.*` metric events are ever
-produced. A guarded release cannot start because its metric health checks fail. A control test
-with standard OpenTelemetry spans also produced no metric events, so the problem does not appear
-specific to the New Relic span format.
+produced. A guarded release cannot start because its metric health checks fail. A control test with standard OpenTelemetry spans turned out not to reach LaunchDarkly, so span
+shape is not yet ruled in or out. See the 2026-11-20 update below.
 
 ## Environment
 
@@ -97,6 +96,29 @@ This may matter once metric generation is working.
 - A multi-context produces an empty `feature_flag.context.id`, because the agent hook reads the
   context's plain key.
 - The usage API lags by about a day, so same-day checks show nothing.
+
+## Update 2026-11-20: what the LaunchDarkly UI shows
+
+Checked in the LaunchDarkly UI for project `break-the-release`, last 24 hours.
+
+- **The agent's spans are stored.** Explore, Traces counts 1,334,874 spans for service
+  `break-the-release-shop`, and 111,013 spans match `feature_flag.key = checkout-engine`. So the
+  flag-stamped spans from the New Relic agent arrive and are indexed by that attribute.
+- **Individual spans cannot be listed.** With the same filter, the Spans tab says "No spans
+  found". A lookup by a known trace ID also returns nothing.
+- **The traces quota reads zero.** The page footer shows "Traces usage, tier (blank), Used 0% of
+  0 spans", and its tooltip says "Upgrade your plan to increase this limit."
+- **No metric events of any kind.** Measurement, Metrics, Metric events shows "No events yet"
+  for Production. All three `otel.*` metrics show "Events seen: Never".
+- **Correction: the control test is not valid evidence.** The filter
+  `service_name = break-the-release-control` returns 0 spans, so the OpenTelemetry-shaped control
+  spans never landed in LaunchDarkly. The earlier statement that the control "also produced no
+  metric events" proves nothing about span shape. Whether a correctly shaped span would produce
+  metric events in this project is still untested.
+
+What this leaves open: either the account's observability plan (zero-span traces limit) stops
+trace-to-metric conversion, or the conversion does not recognize the New Relic span shape, or
+both.
 
 ## Questions
 

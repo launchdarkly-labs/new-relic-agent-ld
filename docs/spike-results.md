@@ -125,6 +125,29 @@ not been tested against a working pipeline. The plugin version is not a factor.
 Question 1 moves to: ingestion confirmed by usage count; `feature_flag.key` visible in the
 LaunchDarkly Traces UI still to be confirmed by eye.
 
+## Update 2026-11-20: what the LaunchDarkly UI shows
+
+Checked in the LaunchDarkly UI for project `break-the-release`, last 24 hours.
+
+- **The agent's spans are stored.** Explore, Traces counts 1,334,874 spans for service
+  `break-the-release-shop`, and 111,013 spans match `feature_flag.key = checkout-engine`. So the
+  flag-stamped spans from the New Relic agent arrive and are indexed by that attribute.
+- **Individual spans cannot be listed.** With the same filter, the Spans tab says "No spans
+  found". A lookup by a known trace ID also returns nothing.
+- **The traces quota reads zero.** The page footer shows "Traces usage, tier (blank), Used 0% of
+  0 spans", and its tooltip says "Upgrade your plan to increase this limit."
+- **No metric events of any kind.** Measurement, Metrics, Metric events shows "No events yet"
+  for Production. All three `otel.*` metrics show "Events seen: Never".
+- **Correction: the control test is not valid evidence.** The filter
+  `service_name = break-the-release-control` returns 0 spans, so the OpenTelemetry-shaped control
+  spans never landed in LaunchDarkly. The earlier statement that the control "also produced no
+  metric events" proves nothing about span shape. Whether a correctly shaped span would produce
+  metric events in this project is still untested.
+
+What this leaves open: either the account's observability plan (zero-span traces limit) stops
+trace-to-metric conversion, or the conversion does not recognize the New Relic span shape, or
+both.
+
 ## New Relic attribute names (question 7)
 
 Confirmed with NRQL against `Span`:
