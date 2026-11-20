@@ -7,3 +7,4 @@ __pycache__/
 docs/spike-runs/*.json
 newrelic-python-agent.log
 docs/screenshots/
+.DS_Store
