@@ -273,12 +273,16 @@ All at least two weeks old on 2026-11-19 unless the spec sets a minimum.
 |---|---|---|
 | newrelic | 14.2.0 | 2026-10-29 |
 | launchdarkly-server-sdk | 9.18.4 | 2026-10-26 |
-| launchdarkly-observability | 1.3.4 | 2026-10-20 |
+| launchdarkly-observability | 1.4.1 | 2026-11-17 |
 | launchdarkly-server-sdk-otel | 1.3.0 | 2026-10-20 |
 | flask | 3.1.3 | 2026-02-19 |
 | gunicorn | 26.2.0 | 2026-08-24 |
 | redis | 8.1.0 | 2026-07-30 |
 | httpx | 0.28.1 | 2024-12-06 |
+
+`launchdarkly-observability` was moved from 1.3.4 to 1.4.1 on 2026-11-20 at Kevin's request while
+troubleshooting the missing metric events. It is newer than the two-week rule allows. The live
+run on 2026-11-19 used 1.3.4.
 
 Agent 14.3.0 (2026-11-12) has an identical hook and forwarding code, so nothing is lost by
 staying on 14.2.0.
