@@ -148,6 +148,22 @@ What this leaves open: either the account's observability plan (zero-span traces
 trace-to-metric conversion, or the conversion does not recognize the New Relic span shape, or
 both.
 
+## Rerun 2026-11-20, 19:36 to 19:44 UTC, after an internal LaunchDarkly change
+
+Kevin's colleague reported an internal change on the LaunchDarkly side. Nothing changed in this
+repo. Same stack, plugin 1.4.1, 150 requests per second for about 8 minutes.
+
+- Export unchanged: about 54,000 spans per 30 s, all `SUCCESS`.
+- LaunchDarkly's Traces view shows the flag-carrying spans arriving live at the full request
+  rate: 66K spans matching `feature_flag.key = checkout-engine` within eight minutes.
+- All three `otel.*` metrics still have `lastSeen: null` after 8 minutes.
+- The release health check still fails for all three metrics with "has no recent events" and
+  "Context kind user is not tracked by metric".
+- The Metric events tab still shows "No events yet" for Production.
+- The Traces footer still reads "Used 0% of 0 spans", and the Spans tab still lists no spans.
+
+Result: no change. Metric events are still not produced.
+
 ## New Relic attribute names (question 7)
 
 Confirmed with NRQL against `Span`:
