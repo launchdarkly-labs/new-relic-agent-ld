@@ -33,6 +33,11 @@ class Settings:
     poll_seconds: float = 3.0
     max_users: int = 6000
     slow_ms: int = 300
+    public_base_url: str = "https://localhost"
+    shop_url: str = "http://shop:8080"
+    phone_max_sessions: int = 200
+    phone_order_interval: float = 1.5
+    phone_active_seconds: float = 30.0
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -54,4 +59,9 @@ class Settings:
             poll_seconds=float(e.get("ROUND_POLL_SECONDS", "3")),
             max_users=int(e.get("WALL_MAX_USERS", "6000")),
             slow_ms=int(e.get("SHOP_SLOW_MS", "300")),
+            public_base_url=e.get("PUBLIC_BASE_URL", "https://localhost").rstrip("/"),
+            shop_url=e.get("SHOP_URL", "http://shop:8080").rstrip("/"),
+            phone_max_sessions=int(e.get("PHONE_MAX_SESSIONS", "200")),
+            phone_order_interval=float(e.get("PHONE_ORDER_INTERVAL_SECONDS", "1.5")),
+            phone_active_seconds=float(e.get("PHONE_ACTIVE_SECONDS", "30")),
         )

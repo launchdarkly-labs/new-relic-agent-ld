@@ -7,6 +7,7 @@ import redis.asyncio as aioredis
 from shop.failure import FAILURE_KEY, FailureMode
 
 ROUND_KEY = "stage:round"
+PHONE_PREFIX = "stage:phone:"
 
 
 class RedisStore:
@@ -26,6 +27,13 @@ class RedisStore:
     async def clear_failure(self) -> None:
         await self._r.delete(FAILURE_KEY)
 
+    async def load_phone(self, token: str) -> str | None:
+        raw = await self._r.get(PHONE_PREFIX + token)
+        return raw.decode() if isinstance(raw, bytes) else raw
+
+    async def save_phone(self, token: str, payload: str, ttl: int) -> None:
+        await self._r.set(PHONE_PREFIX + token, payload, ex=ttl)
+
 
 class MemoryStore:
     """In-memory stand-in for tests."""
@@ -34,6 +42,7 @@ class MemoryStore:
         self.round: str | None = None
         self.failure: FailureMode | None = None
         self.failure_history: list[str] = []
+        self.phones: dict[str, str] = {}
 
     async def load_round(self) -> str | None:
         return self.round
@@ -48,3 +57,9 @@ class MemoryStore:
     async def clear_failure(self) -> None:
         self.failure = None
         self.failure_history.append("clear")
+
+    async def load_phone(self, token: str) -> str | None:
+        return self.phones.get(token)
+
+    async def save_phone(self, token: str, payload: str, ttl: int) -> None:
+        self.phones[token] = payload
