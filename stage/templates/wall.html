@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Break the release</title>
+  <link rel="preload" href="/static/fonts/sora-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/wall.css">
+</head>
+<body data-phase="IDLE">
+  <header class="top">
+    <h1>Break the release</h1>
+    <div class="banner" id="banner" role="status">Connecting to the wall</div>
+    <div class="conn" id="conn">Offline</div>
+  </header>
+
+  <main>
+    <section class="panel ld" aria-labelledby="ld-title">
+      <div class="brand">
+        {% if brand.launchdarkly %}<img src="{{ brand.launchdarkly }}" alt="LaunchDarkly">{% endif %}
+        <h2 id="ld-title">LaunchDarkly</h2>
+      </div>
+      <p class="source">Guarded rollout status, from the LaunchDarkly API</p>
+      <dl>
+        <div class="stat">
+          <dt>Rollout status</dt>
+          <dd id="ld-status">No rollout running</dd>
+        </div>
+        <div class="stat">
+          <dt>Stage</dt>
+          <dd id="ld-step">None</dd>
+        </div>
+        <div class="stat">
+          <dt>Users on the new version</dt>
+          <dd id="ld-percent">0%</dd>
+        </div>
+        <div class="stat">
+          <dt>Metric that regressed</dt>
+          <dd id="ld-regressed">None</dd>
+        </div>
+      </dl>
+      <ul class="metrics" id="ld-metrics" aria-label="Metrics LaunchDarkly is watching"></ul>
+    </section>
+
+    <section class="center" aria-label="Live requests">
+      <div class="counters">
+        <div class="counter timer">
+          <div class="value" id="timer">0.0</div>
+          <div class="label">Seconds since start</div>
+          <div class="source">LaunchDarkly release times</div>
+        </div>
+        <div class="counter affected">
+          <div class="value" id="affected">0</div>
+          <div class="label">Users affected</div>
+          <div class="source">Shop event stream</div>
+        </div>
+        <div class="counter protected">
+          <div class="value" id="protected">0</div>
+          <div class="label">Users protected</div>
+          <div class="source">Shop event stream</div>
+        </div>
+      </div>
+      <div class="grid-wrap">
+        <canvas id="dots" aria-label="One dot per active user"></canvas>
+      </div>
+      <div class="legend">
+        <span class="source">One dot per user, from the shop event stream</span>
+        <span class="key"><i class="dot v1"></i>Current version</span>
+        <span class="key"><i class="dot v2"></i>New version, healthy</span>
+        <span class="key"><i class="dot slow"></i>Slow</span>
+        <span class="key"><i class="dot err"></i>Error</span>
+        <span class="count" id="user-count">0 users</span>
+      </div>
+    </section>
+
+    <section class="panel nr" aria-labelledby="nr-title">
+      <div class="brand">
+        {% if brand.newrelic %}<img src="{{ brand.newrelic }}" alt="New Relic">{% endif %}
+        <h2 id="nr-title">New Relic</h2>
+      </div>
+      <p class="source">Latency and error rate by version, queried from New Relic</p>
+      <p class="pending">Not connected yet. This panel arrives in Milestone 5.</p>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    <div class="slot">Phones join in Milestone 3</div>
+    <div class="slot">Leaderboard arrives in Milestone 4</div>
+  </footer>
+
+  <script src="/static/wall.js" defer></script>
+</body>
+</html>
