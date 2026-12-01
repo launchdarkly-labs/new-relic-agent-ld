@@ -1,6 +1,10 @@
 services:
   redis:
     image: redis:7.4.12-alpine
+    # Keep the leaderboard, round state, and phone sessions across `make down`.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
     ports:
       - "6379:6379"
     healthcheck:
@@ -81,5 +85,6 @@ services:
         condition: service_healthy
 
 volumes:
+  redis_data:
   caddy_data:
   caddy_config:

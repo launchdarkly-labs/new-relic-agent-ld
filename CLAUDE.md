@@ -53,6 +53,8 @@ Create these as you build, and keep this list accurate.
 - `make failure FAILURE=latency SEVERITY=2`: set the failure mode in Redis; `make failure-show`, `make failure-clear`
 - `make caddy-validate`: check the Caddyfile
 - `make round FAILURE=latency SEVERITY=2`: run one full round through stage; `make round-abort` stops it
+- `make leaderboard-clear`: remove every leaderboard entry
+- `make ten-rounds`: ten rounds back to back through the console path, checking cleanup after each
 - `make sim-phones PHONES=50`: simulated phones join over HTTPS and play through one round
 - `make spike-round FAILURE=latency SEVERITY=2`: Milestone 0 script, one release straight through the REST API
 - `make soak`: four-hour soak test (Milestone 6, not built yet)
