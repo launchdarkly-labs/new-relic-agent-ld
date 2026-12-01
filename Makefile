@@ -2,7 +2,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 ENV := set -a; [ -f .env ] && source .env; set +a;
 
-.PHONY: up down setup test lint round spike-local spike-nrql spike-schedule soak venv
+.PHONY: up down setup test lint round spike-local spike-nrql spike-schedule spike-matrix soak venv
 
 venv:            ## create the local virtualenv with pinned deps
 	uv venv --python 3.12 .venv
@@ -38,6 +38,9 @@ spike-nrql:      ## NerdGraph queries for attribute names and cost
 
 spike-schedule:  ## find the shortest step duration the release API accepts
 	$(ENV) $(PY) scripts/spike_schedule.py
+
+spike-matrix:    ## every failure mode and severity, one round each
+	$(ENV) REDIS_URL=redis://localhost:6379/0 $(PY) scripts/spike_matrix.py
 
 soak:            ## four-hour soak test (Milestone 6)
 	@echo "soak test arrives in Milestone 6"; exit 1

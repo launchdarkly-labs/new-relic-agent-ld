@@ -55,6 +55,7 @@ Create these as you build, and keep this list accurate.
 - `make spike-local`: offline proof of the agent hook's behaviour
 - `make spike-nrql`: New Relic queries for attribute names and cost
 - `make spike-schedule`: probe the shortest release step
+- `make spike-matrix`: run every failure mode and severity, resetting the rule between rounds
 
 ## Conventions
 

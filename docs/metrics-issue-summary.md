@@ -3,6 +3,10 @@
 Written 2026-11-20 for the colleague troubleshooting on the LaunchDarkly side. Full evidence is
 in `docs/spike-results.md`.
 
+**Resolved 2026-12-01.** After a fix on the LaunchDarkly side, with no change in this repo, the
+agent's spans produce `otel.*` metric events and guarded releases roll back automatically in 24
+to 43 seconds. The rest of this file is the issue as reported, kept for the record.
+
 ## Summary
 
 We are testing the New Relic Python agent integration with LaunchDarkly for a guarded rollout
