@@ -67,7 +67,7 @@ twelve seconds in. Run three times.
 | Were on the new version | 17 | 8 | 2 |
 | Saw a failed order | 17 | 8 | 2 |
 | Ended back on the current version | 17 | 8 | 2 |
-| Orders answered | 1,871 | about 1,870 | 1,875 |
+| Orders answered | 1,871 | 1,871 | 1,875 |
 | Errors | none | none | none |
 
 One phone's view in run 1, "Quick Ocelot": fast on the current version, then the release rolled
