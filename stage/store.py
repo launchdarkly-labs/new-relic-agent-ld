@@ -1,0 +1,50 @@
+"""Redis-backed storage for the round state and the failure mode."""
+
+from __future__ import annotations
+
+import redis.asyncio as aioredis
+
+from shop.failure import FAILURE_KEY, FailureMode
+
+ROUND_KEY = "stage:round"
+
+
+class RedisStore:
+    def __init__(self, client: aioredis.Redis) -> None:
+        self._r = client
+
+    async def load_round(self) -> str | None:
+        raw = await self._r.get(ROUND_KEY)
+        return raw.decode() if isinstance(raw, bytes) else raw
+
+    async def save_round(self, payload: str) -> None:
+        await self._r.set(ROUND_KEY, payload)
+
+    async def set_failure(self, mode: FailureMode) -> None:
+        await self._r.set(FAILURE_KEY, mode.to_json())
+
+    async def clear_failure(self) -> None:
+        await self._r.delete(FAILURE_KEY)
+
+
+class MemoryStore:
+    """In-memory stand-in for tests."""
+
+    def __init__(self) -> None:
+        self.round: str | None = None
+        self.failure: FailureMode | None = None
+        self.failure_history: list[str] = []
+
+    async def load_round(self) -> str | None:
+        return self.round
+
+    async def save_round(self, payload: str) -> None:
+        self.round = payload
+
+    async def set_failure(self, mode: FailureMode) -> None:
+        self.failure = mode
+        self.failure_history.append(f"set:{mode.kind}:{mode.severity}")
+
+    async def clear_failure(self) -> None:
+        self.failure = None
+        self.failure_history.append("clear")
