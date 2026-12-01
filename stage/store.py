@@ -8,6 +8,7 @@ from shop.failure import FAILURE_KEY, FailureMode
 
 ROUND_KEY = "stage:round"
 PHONE_PREFIX = "stage:phone:"
+LEADERBOARD_KEY = "stage:leaderboard"
 
 
 class RedisStore:
@@ -27,6 +28,16 @@ class RedisStore:
     async def clear_failure(self) -> None:
         await self._r.delete(FAILURE_KEY)
 
+    async def load_leaderboard(self) -> str | None:
+        raw = await self._r.get(LEADERBOARD_KEY)
+        return raw.decode() if isinstance(raw, bytes) else raw
+
+    async def save_leaderboard(self, payload: str) -> None:
+        await self._r.set(LEADERBOARD_KEY, payload)
+
+    async def failure_active(self) -> bool:
+        return bool(await self._r.exists(FAILURE_KEY))
+
     async def load_phone(self, token: str) -> str | None:
         raw = await self._r.get(PHONE_PREFIX + token)
         return raw.decode() if isinstance(raw, bytes) else raw
@@ -43,6 +54,7 @@ class MemoryStore:
         self.failure: FailureMode | None = None
         self.failure_history: list[str] = []
         self.phones: dict[str, str] = {}
+        self.leaderboard: str | None = None
 
     async def load_round(self) -> str | None:
         return self.round
@@ -63,3 +75,12 @@ class MemoryStore:
 
     async def save_phone(self, token: str, payload: str, ttl: int) -> None:
         self.phones[token] = payload
+
+    async def load_leaderboard(self) -> str | None:
+        return self.leaderboard
+
+    async def save_leaderboard(self, payload: str) -> None:
+        self.leaderboard = payload
+
+    async def failure_active(self) -> bool:
+        return self.failure is not None

@@ -29,6 +29,7 @@ class Settings:
     round_timeout_seconds: float = 600.0
     round_steps: str = "10:30,25:30,50:30"
     result_hold_seconds: float = 12.0
+    arm_countdown_seconds: float = 5.0
     cooldown_seconds: float = 8.0
     poll_seconds: float = 3.0
     max_users: int = 6000
@@ -55,6 +56,7 @@ class Settings:
             round_timeout_seconds=float(e.get("ROUND_TIMEOUT_SECONDS", "600")),
             round_steps=e.get("ROUND_STEPS", "10:30,25:30,50:30"),
             result_hold_seconds=float(e.get("ROUND_RESULT_HOLD_SECONDS", "12")),
+            arm_countdown_seconds=float(e.get("ROUND_COUNTDOWN_SECONDS", "5")),
             cooldown_seconds=float(e.get("ROUND_COOLDOWN_SECONDS", "8")),
             poll_seconds=float(e.get("ROUND_POLL_SECONDS", "3")),
             max_users=int(e.get("WALL_MAX_USERS", "6000")),
