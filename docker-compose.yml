@@ -43,6 +43,25 @@ services:
       shop:
         condition: service_healthy
 
+  stage:
+    build:
+      context: .
+      dockerfile: stage/Dockerfile
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      # Loopback only: for `make round` and local debugging. The public path is Caddy.
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
   caddy:
     image: caddy:2.11.9-alpine
     environment:
@@ -56,6 +75,8 @@ services:
       - caddy_config:/config
     depends_on:
       shop:
+        condition: service_healthy
+      stage:
         condition: service_healthy
 
 volumes:

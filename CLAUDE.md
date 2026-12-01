@@ -52,7 +52,8 @@ Create these as you build, and keep this list accurate.
 - `make test`: unit tests
 - `make failure FAILURE=latency SEVERITY=2`: set the failure mode in Redis; `make failure-show`, `make failure-clear`
 - `make caddy-validate`: check the Caddyfile
-- `make round FAILURE=latency SEVERITY=2`: run one full round from the command line
+- `make round FAILURE=latency SEVERITY=2`: run one full round through stage; `make round-abort` stops it
+- `make spike-round FAILURE=latency SEVERITY=2`: Milestone 0 script, one release straight through the REST API
 - `make soak`: four-hour soak test (Milestone 6, not built yet)
 - `make lint`: `ruff format` and `ruff check`
 - `make spike-local`: offline proof of the agent hook's behaviour

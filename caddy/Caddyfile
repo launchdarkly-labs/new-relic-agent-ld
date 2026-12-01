@@ -16,8 +16,8 @@
 	}
 
 	handle {
-		# stage arrives in Milestone 2.
-		respond "Break the Release. The wall arrives in Milestone 2." 200
+		# The wall, its WebSocket, and the PIN-protected admin API.
+		reverse_proxy stage:8000
 	}
 
 	log {

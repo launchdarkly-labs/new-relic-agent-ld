@@ -2,11 +2,11 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 ENV := set -a; [ -f .env ] && source .env; set +a;
 
-.PHONY: up down setup test lint failure failure-show failure-clear caddy-validate round spike-local spike-nrql spike-schedule spike-matrix soak venv
+.PHONY: up down setup test lint failure failure-show failure-clear caddy-validate round round-abort spike-round spike-local spike-nrql spike-schedule spike-matrix soak venv
 
 venv:            ## create the local virtualenv with pinned deps
 	uv venv --python 3.12 .venv
-	uv pip install --python $(PY) -r shop/requirements.txt -r swarm/requirements.txt pytest==8.4.1 ruff==0.12.7
+	uv pip install --python $(PY) -r shop/requirements.txt -r swarm/requirements.txt -r stage/requirements.txt pytest==8.4.1 pytest-asyncio ruff==0.12.7
 
 up:              ## start redis, shop, swarm with Compose
 	docker compose up --build -d
@@ -36,11 +36,18 @@ failure-clear:   ## clear the failure mode
 caddy-validate:  ## check the Caddyfile
 	docker run --rm -v $(PWD)/caddy/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2.11.9-alpine caddy validate --config /etc/caddy/Caddyfile
 
-# make round FAILURE=latency SEVERITY=2 STEPS=10:60,25:60,50:60
+# make round FAILURE=latency SEVERITY=2
 FAILURE ?= latency
 SEVERITY ?= 2
+round:           ## run one full round through stage and follow it on the wall
+	docker compose exec -T stage python -m stage.cli round --failure $(FAILURE) --severity $(SEVERITY)
+
+round-abort:     ## operator stop for the running round
+	docker compose exec -T stage python -m stage.cli abort
+
+# make spike-round FAILURE=latency SEVERITY=2 STEPS=10:60,25:60,50:60
 STEPS ?= 10:60,25:60,50:60
-round:           ## run one guarded release round from the command line
+spike-round:     ## Milestone 0 script: one release straight through the REST API, no stage
 	$(ENV) REDIS_URL=redis://localhost:6379/0 $(PY) scripts/spike_round.py --failure $(FAILURE) --severity $(SEVERITY) --steps $(STEPS)
 
 spike-local:     ## offline proof of hook behaviour (no credentials needed)
