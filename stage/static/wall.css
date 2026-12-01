@@ -50,7 +50,7 @@ html, body {
 
 body {
   display: grid;
-  grid-template-rows: calc(var(--u) * 9) 1fr calc(var(--u) * 7);
+  grid-template-rows: calc(var(--u) * 9) minmax(0, 1fr) calc(var(--u) * 15);
 }
 
 h1, h2 {
@@ -159,7 +159,7 @@ body[data-phase="CAUGHT"] #ld-status { color: var(--cyan); }
 .center {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   gap: 1.2vh;
   min-height: 0;
   min-width: 0;
@@ -200,6 +200,31 @@ body[data-phase="CAUGHT"] .counter.timer .value { color: var(--cyan); }
 .dot.v2 { background: var(--dot-v2); }
 .dot.slow { background: var(--dot-slow); }
 .dot.err { background: var(--dot-error); }
+.dot.phone { background: transparent; border: 0.3vh solid var(--dot-phone); }
+
+/* Phones strip: readable nicknames, each with a dot showing that phone's last order */
+.phones-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.2vw; align-items: start; }
+.phones-head { display: flex; flex-direction: column; gap: 0.3vh; }
+.phones-head .title { font-family: var(--display); font-weight: 700; font-size: calc(var(--u) * 2.2); color: var(--white); white-space: nowrap; }
+.phones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6vh 1vw;
+  height: calc(var(--u) * 9.6);
+  overflow: hidden;
+  align-content: flex-start;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5vw;
+  font-size: calc(var(--u) * 2);
+  line-height: calc(var(--u) * 2.6);
+  color: var(--white);
+  white-space: nowrap;
+}
+.chip.more { color: var(--gray-02); }
+.dot.ring { outline: 0.3vh solid var(--dot-phone); outline-offset: 0.2vh; margin: 0 0.4vh; }
 
 /* Footer */
 .bottom {
@@ -211,3 +236,7 @@ body[data-phase="CAUGHT"] .counter.timer .value { color: var(--cyan); }
   color: var(--gray-02);
 }
 .bottom .slot:last-child { text-align: right; }
+.join { display: flex; align-items: center; gap: 1.4vw; }
+.join .qr { height: 12.5vh; width: 12.5vh; border-radius: 0.8vh; display: block; }
+.join .cta { font-family: var(--display); font-weight: 700; font-size: calc(var(--u) * 3.4); color: var(--white); }
+.join .url { font-size: calc(var(--u) * 2.6); color: var(--lime); margin-top: 0.6vh; }

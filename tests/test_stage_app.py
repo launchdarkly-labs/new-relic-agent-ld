@@ -22,7 +22,9 @@ def test_wall_page_renders_with_true_source_labels(client):
     assert "from the LaunchDarkly API" in r.text
     assert "from the shop event stream" in r.text
     assert "queried from New Relic" in r.text
-    assert "<img" not in r.text  # no logo files supplied, so no logo is drawn
+    # No logo files are supplied, so no logo is drawn. The only image is the QR code.
+    assert 'alt="LaunchDarkly"' not in r.text and 'alt="New Relic"' not in r.text
+    assert r.text.count("<img") == 1 and 'src="/qr.svg"' in r.text
 
 
 def test_healthz(client):

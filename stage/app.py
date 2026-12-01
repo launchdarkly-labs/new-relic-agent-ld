@@ -14,8 +14,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse
+import httpx
+from fastapi import (
+    Cookie,
+    FastAPI,
+    Header,
+    HTTPException,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -24,6 +33,7 @@ from shop.logging_setup import configure_logging
 from stage.config import Settings
 from stage.hub import WallHub
 from stage.ld_api import LDApi
+from stage.phones import COOKIE_NAME, SESSION_TTL_SECONDS, Phones, qr_svg
 from stage.registry import RoundTracker, UserRegistry
 from stage.rounds import RoundBusy, RoundController, RoundError
 
@@ -62,6 +72,7 @@ def create_app(
     *,
     ld: Any = None,
     store: Any = None,
+    shop_order: Any = None,
     background: bool = True,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
@@ -88,12 +99,36 @@ def create_app(
             base_url=settings.ld_api_base,
         )
         controller = RoundController(the_ld, the_store, settings, tracker)
-        hub = WallHub(registry, tracker, controller)
+        phones = Phones(
+            the_store,
+            max_sessions=settings.phone_max_sessions,
+            order_interval=settings.phone_order_interval,
+            active_seconds=settings.phone_active_seconds,
+        )
+        hub = WallHub(registry, tracker, controller, phones)
         app.state.controller = controller
         app.state.hub = hub
+        app.state.phones = phones
+        shop_client = None
+        if shop_order is None:
+            shop_client = httpx.AsyncClient(base_url=settings.shop_url, timeout=8.0)
+
+            async def call_shop(user_key: str) -> tuple[int, dict[str, Any] | None]:
+                resp = await shop_client.post(
+                    "/api/checkout", json={"user": user_key, "phone": True}
+                )
+                try:
+                    return resp.status_code, resp.json()
+                except ValueError:
+                    return resp.status_code, None
+
+            app.state.shop_order = call_shop
+        else:
+            app.state.shop_order = shop_order
         if background:
             await controller.load()
             tasks.append(asyncio.create_task(hub.run_ticker()))
+            tasks.append(asyncio.create_task(hub.run_phone_ticker()))
             if redis_client is not None:
                 tasks.append(asyncio.create_task(hub.run_pump(redis_client)))
             sdk_client = await asyncio.to_thread(
@@ -105,6 +140,8 @@ def create_app(
         finally:
             for task in tasks:
                 task.cancel()
+            if shop_client is not None:
+                await shop_client.aclose()
             if sdk_client is not None:
                 await asyncio.to_thread(sdk_client.close)
             if redis_client is not None:
@@ -132,7 +169,102 @@ def create_app(
             for name, file in BRAND_FILES.items()
             if (HERE / "static" / "brand" / file).exists()
         }
-        return templates.TemplateResponse(request, "wall.html", {"brand": brand})
+        join_url = f"{settings.public_base_url}/join"
+        return templates.TemplateResponse(
+            request,
+            "wall.html",
+            {"brand": brand, "join_url": join_url, "join_display": join_url.split("://", 1)[-1]},
+        )
+
+    @app.get("/qr.svg")
+    async def qr() -> Response:
+        svg = qr_svg(f"{settings.public_base_url}/join")
+        return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "max-age=300"})
+
+    # -- phones ----------------------------------------------------------------------------
+
+    @app.get("/join")
+    async def join(request: Request, btr_session: str | None = Cookie(default=None)) -> Response:
+        phones: Phones = app.state.phones
+        session = await phones.join(btr_session)
+        if session is None:
+            return templates.TemplateResponse(request, "full.html", {}, status_code=503)
+        response = RedirectResponse("/play", status_code=303)
+        response.set_cookie(
+            COOKIE_NAME,
+            session.token,
+            max_age=SESSION_TTL_SECONDS,
+            httponly=True,
+            samesite="lax",
+            secure=request.url.scheme == "https",
+        )
+        return response
+
+    @app.get("/play", response_class=HTMLResponse)
+    async def play(request: Request, btr_session: str | None = Cookie(default=None)) -> Response:
+        session = await app.state.phones.get(btr_session)
+        if session is None:
+            return RedirectResponse("/join", status_code=303)
+        return templates.TemplateResponse(
+            request,
+            "play.html",
+            {
+                "nick": session.nick,
+                "round": app.state.hub.phone_round(),
+                "slow_ms": settings.slow_ms,
+            },
+        )
+
+    @app.post("/play/order")
+    async def play_order(btr_session: str | None = Cookie(default=None)) -> JSONResponse:
+        phones: Phones = app.state.phones
+        hub: WallHub = app.state.hub
+        session = await phones.get(btr_session)
+        if session is None:
+            return JSONResponse({"error": "join first"}, status_code=401)
+        wait = phones.allow_order(session)
+        if wait > 0:
+            return JSONResponse(
+                {"error": "slow down", "retry_ms": int(wait * 1000)}, status_code=429
+            )
+        try:
+            status, body = await app.state.shop_order(session.key)
+        except httpx.HTTPError:
+            return JSONResponse({"outcome": "offline", "round": hub.phone_round()}, status_code=502)
+        body = body or {}
+        variation = body.get("variation") or hub.last_variation.get(session.key) or "v1"
+        duration_ms = body.get("duration_ms")
+        if status >= 500:
+            outcome = "failed"
+        elif isinstance(duration_ms, int | float) and duration_ms >= settings.slow_ms:
+            outcome = "slow"
+        else:
+            outcome = "fast"
+        return JSONResponse(
+            {
+                "outcome": outcome,
+                "variation": variation,
+                "duration_ms": duration_ms,
+                "round": hub.phone_round(),
+            }
+        )
+
+    @app.websocket("/ws/play")
+    async def ws_play(ws: WebSocket) -> None:
+        hub: WallHub = app.state.hub
+        session = await app.state.phones.get(ws.cookies.get(COOKIE_NAME))
+        if session is None:
+            await ws.close(code=1008)
+            return
+        if not await hub.connect_phone(ws):
+            return
+        try:
+            while True:
+                await ws.receive_text()
+        except WebSocketDisconnect:
+            pass
+        finally:
+            hub.phone_sockets.discard(ws)
 
     @app.websocket("/ws/wall")
     async def ws_wall(ws: WebSocket) -> None:
@@ -156,6 +288,8 @@ def create_app(
             "users": len(registry),
             "events_seen": hub.events_seen,
             "walls": len(hub.sockets),
+            "phones_active": app.state.phones.active_count(),
+            "phone_sockets": len(hub.phone_sockets),
         }
 
     @app.post("/admin/round/start")

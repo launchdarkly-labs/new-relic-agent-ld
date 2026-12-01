@@ -64,12 +64,20 @@
       <div class="grid-wrap">
         <canvas id="dots" aria-label="One dot per active user"></canvas>
       </div>
+      <div class="phones-row">
+        <div class="phones-head">
+          <span class="title">Phones in the room</span>
+          <span class="source" id="phone-count">0 phones</span>
+        </div>
+        <div class="phones" id="phones" aria-label="Phones in the room"></div>
+      </div>
       <div class="legend">
         <span class="source">One dot per user, from the shop event stream</span>
         <span class="key"><i class="dot v1"></i>Current version</span>
         <span class="key"><i class="dot v2"></i>New version, healthy</span>
         <span class="key"><i class="dot slow"></i>Slow</span>
         <span class="key"><i class="dot err"></i>Error</span>
+        <span class="key"><i class="dot phone"></i>A phone in the room</span>
         <span class="count" id="user-count">0 users</span>
       </div>
     </section>
@@ -85,7 +93,13 @@
   </main>
 
   <footer class="bottom">
-    <div class="slot">Phones join in Milestone 3</div>
+    <div class="join">
+      <img class="qr" src="/qr.svg" alt="QR code for {{ join_display }}">
+      <div>
+        <div class="cta">Scan to join. Then break the release.</div>
+        <div class="url">{{ join_display }}</div>
+      </div>
+    </div>
     <div class="slot">Leaderboard arrives in Milestone 4</div>
   </footer>
 

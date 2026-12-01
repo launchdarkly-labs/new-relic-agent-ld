@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#191919">
+  <title>Break the release</title>
+  <style>
+    @font-face { font-family: "Sora"; src: url("/static/fonts/sora-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+    @font-face { font-family: "Inter"; src: url("/static/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    :root {
+      --ld-black: #191919; --white: #ffffff; --gray-02: #d1d6d9; --gray-04: #6d6e71;
+      --lime: #ddff46; --pink: #ff35a2; --orange: #ff9d29; --cyan: #3dd6f5;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--ld-black); color: var(--gray-02); font-family: "Inter", sans-serif; font-size: 16px; }
+    body { padding: 20px 20px 28px; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    h1, .big { font-family: "Sora", sans-serif; font-weight: 700; color: var(--white); margin: 0; }
+    h1 { font-size: 20px; }
+    .who .label, .card .label { font-size: 14px; }
+    .who .big { font-size: 34px; line-height: 1.15; }
+    .card { border: 2px solid var(--gray-04); border-radius: 16px; padding: 16px; }
+    .card .big { font-size: 28px; line-height: 1.2; margin-top: 4px; }
+    .card .detail { font-size: 14px; margin-top: 6px; min-height: 1.2em; }
+    #version-card.v2 { border-color: var(--lime); }
+    #version-card.v2 .big { color: var(--lime); }
+    #result-card.slow { border-color: var(--orange); }
+    #result-card.slow .big { color: var(--orange); }
+    #result-card.failed { border-color: var(--pink); }
+    #result-card.failed .big { color: var(--pink); }
+    #round-card.CAUGHT { border-color: var(--cyan); }
+    #round-card.CAUGHT .big { color: var(--cyan); }
+    #round-card.ROLLING .big, #round-card.SHIPPED .big { color: var(--lime); }
+    .foot { font-size: 13px; margin-top: auto; }
+    .foot span { color: var(--white); }
+  </style>
+</head>
+<body>
+  <h1>Break the release</h1>
+
+  <div class="who">
+    <div class="label">You are</div>
+    <div class="big" id="nick">{{ nick }}</div>
+  </div>
+
+  <div class="card" id="round-card" role="status">
+    <div class="label">The release</div>
+    <div class="big" id="round-text">No release is rolling out</div>
+    <div class="detail">Status from LaunchDarkly</div>
+  </div>
+
+  <div class="card" id="version-card">
+    <div class="label">Your version</div>
+    <div class="big" id="version-text">Checking</div>
+    <div class="detail" id="version-detail">Decided by a LaunchDarkly flag</div>
+  </div>
+
+  <div class="card" id="result-card" role="status">
+    <div class="label">Your last order</div>
+    <div class="big" id="result-text">Placing your first order</div>
+    <div class="detail" id="result-detail"></div>
+  </div>
+
+  <p class="foot">Your phone places a test order every two seconds. Orders so far: <span id="orders">0</span>.
+    Nothing about you is collected.</p>
+
+  <script>
+    (function () {
+      "use strict";
+      var ROUND_TEXT = {
+        IDLE: "No release is rolling out",
+        ROLLING: "A release is rolling out",
+        CAUGHT: "LaunchDarkly rolled it back",
+        SHIPPED: "The release shipped",
+        TIMEOUT: "The round was ended",
+        RESETTING: "Getting ready for the next release"
+      };
+      var el = function (id) { return document.getElementById(id); };
+      var orders = 0;
+      var failures = 0;
+      // The WebSocket is the fresher source for round status. Order responses can arrive late
+      // on a poor connection, so they only set the status while the socket is down.
+      var socketLive = false;
+
+      function showRound(round) {
+        if (!round) return;
+        el("round-card").className = "card " + round.phase;
+        el("round-text").textContent = ROUND_TEXT[round.phase] || ROUND_TEXT.IDLE;
+      }
+
+      function showOrder(data) {
+        var v2 = data.variation === "v2";
+        el("version-card").className = "card" + (v2 ? " v2" : "");
+        el("version-text").textContent = v2 ? "The new version" : "The current version";
+        var card = el("result-card");
+        if (data.outcome === "failed") {
+          card.className = "card failed";
+          el("result-text").textContent = "Failed";
+          el("result-detail").textContent = "The order did not go through";
+        } else if (data.outcome === "slow") {
+          card.className = "card slow";
+          el("result-text").textContent = "Slow";
+          el("result-detail").textContent = Math.round(data.duration_ms) + " ms";
+        } else {
+          card.className = "card";
+          el("result-text").textContent = "Fast";
+          el("result-detail").textContent = Math.round(data.duration_ms || 0) + " ms";
+        }
+        orders += 1;
+        el("orders").textContent = String(orders);
+      }
+
+      function order() {
+        var controller = new AbortController();
+        var timer = setTimeout(function () { controller.abort(); }, 6000);
+        var next = 2000;
+        fetch("/play/order", { method: "POST", credentials: "same-origin", signal: controller.signal })
+          .then(function (resp) {
+            if (resp.status === 401) { location.href = "/join"; return null; }
+            return resp.json().then(function (data) { return { status: resp.status, data: data }; });
+          })
+          .then(function (r) {
+            if (!r) return;
+            failures = 0;
+            if (!socketLive) showRound(r.data.round);
+            if (r.status === 429) { next = (r.data.retry_ms || 1000) + 100; return; }
+            if (r.data.outcome && r.data.outcome !== "offline") showOrder(r.data);
+            else el("result-detail").textContent = "The shop is not answering";
+          })
+          .catch(function () {
+            failures += 1;
+            el("result-detail").textContent = "Weak connection, trying again";
+            next = Math.min(2000 * Math.pow(2, failures), 15000);
+          })
+          .finally(function () {
+            clearTimeout(timer);
+            setTimeout(order, next);
+          });
+      }
+
+      function listen() {
+        var scheme = location.protocol === "https:" ? "wss://" : "ws://";
+        var ws;
+        try { ws = new WebSocket(scheme + location.host + "/ws/play"); } catch (e) { return; }
+        ws.onopen = function () { socketLive = true; };
+        ws.onmessage = function (e) { try { showRound(JSON.parse(e.data).round); } catch (err) {} };
+        ws.onclose = function () { socketLive = false; setTimeout(listen, 5000); };
+        ws.onerror = function () { ws.close(); };
+      }
+
+      showRound({{ round | tojson }});
+      order();
+      listen();
+    })();
+  </script>
+</body>
+</html>

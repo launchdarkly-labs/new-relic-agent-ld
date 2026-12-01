@@ -9,6 +9,7 @@
   const COLORS = [color("--dot-v1"), color("--dot-v2"), color("--dot-slow"), color("--dot-error")];
   const RIPPLE = color("--dot-ripple");
   const PHONE = color("--dot-phone");
+  const BACKDROP = color("--ld-black");
   const PULSE_MS = 450;
   const RIPPLE_MS = 2200;
 
@@ -33,11 +34,12 @@
   let states = new Uint8Array(0);
   let changedAt = new Float64Array(0);
   let count = 0;
-  let phones = new Set();
+  let phones = new Map(); // dot index -> nickname
   let layout = { cols: 1, rows: 1, cell: 10, ox: 0, oy: 0 };
   let round = { phase: "IDLE", counts: {} };
   // Never in the past by default: a ripple is drawn only after the server reports CAUGHT.
   let rippleStart = -Infinity;
+  let phoneSignature = "";
   let dirty = true;
 
   function ensure(n) {
@@ -124,15 +126,16 @@
     }
 
     if (phones.size) {
+      // Phones get a white ring here. Their nicknames are in the strip below the grid.
       ctx.strokeStyle = PHONE;
-      ctx.lineWidth = Math.max(1.5, cell * 0.09);
+      ctx.lineWidth = Math.max(2, cell * 0.14);
       ctx.beginPath();
-      phones.forEach((i) => {
+      phones.forEach((nick, i) => {
         if (i >= count) return;
         const x = ox + ((i % cols) + 0.5) * cell;
         const y = oy + (Math.floor(i / cols) + 0.5) * cell;
-        ctx.moveTo(x + baseR * 1.35, y);
-        ctx.arc(x, y, baseR * 1.35, 0, Math.PI * 2);
+        ctx.moveTo(x + baseR * 1.45, y);
+        ctx.arc(x, y, baseR * 1.45, 0, Math.PI * 2);
       });
       ctx.stroke();
     }
@@ -221,6 +224,46 @@
     }
   }
 
+  const STATE_CLASS = ["v1", "v2", "slow", "err"];
+  const VISIBLE_CHIPS = 12;
+  const ROTATE_MS = 4000;
+
+  // Phones on the new version or with a bad order are listed first. The rest rotate through
+  // the remaining places, so every nickname gets its turn on the wall.
+  function visiblePhones() {
+    const all = Array.from(phones.entries());
+    const busy = all.filter((e) => states[e[0]] !== 0).sort((a, b) => states[b[0]] - states[a[0]]);
+    const calm = all.filter((e) => states[e[0]] === 0);
+    const shown = busy.slice(0, VISIBLE_CHIPS);
+    const room = VISIBLE_CHIPS - shown.length;
+    if (room > 0 && calm.length) {
+      const pages = Math.ceil(calm.length / room);
+      const page = Math.floor(Date.now() / ROTATE_MS) % pages;
+      shown.push(...calm.slice(page * room, page * room + room));
+    }
+    return shown;
+  }
+
+  function renderPhones() {
+    const strip = el("phones");
+    const entries = visiblePhones();
+    const signature = entries.map((e) => e[0] + ":" + e[1] + ":" + states[e[0]]).join("|");
+    if (strip.dataset.signature !== signature) {
+      strip.dataset.signature = signature;
+      strip.replaceChildren(
+        ...entries.map(([idx, nick]) => {
+          const chip = document.createElement("span");
+          chip.className = "chip";
+          const dot = document.createElement("i");
+          dot.className = "dot ring " + (STATE_CLASS[states[idx]] || "v1");
+          chip.append(dot, nick);
+          return chip;
+        })
+      );
+    }
+    setText("phone-count", phones.size === 1 ? "1 phone" : phones.size + " phones");
+  }
+
   function applyCount(n) {
     if (n === count) return;
     ensure(n);
@@ -236,7 +279,7 @@
       const users = msg.users;
       ensure(users.n);
       for (let i = 0; i < users.n; i += 1) states[i] = users.s.charCodeAt(i);
-      phones = new Set(users.p || []);
+      phones = new Map(users.p || []);
       applyCount(users.n);
       dirty = true;
     } else if (msg.t === "tick") {
@@ -249,12 +292,17 @@
         changedAt[idx] = now;
       }
       if (c.length) dirty = true;
-      if (msg.p && msg.p.length !== phones.size) {
-        phones = new Set(msg.p);
-        dirty = true;
+      if (msg.p) {
+        const signature = JSON.stringify(msg.p);
+        if (signature !== phoneSignature) {
+          phoneSignature = signature;
+          phones = new Map(msg.p);
+          dirty = true;
+        }
       }
     }
     if (msg.round) renderRound(msg.round);
+    renderPhones();
   }
 
   let retry = 500;
