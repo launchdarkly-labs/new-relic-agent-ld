@@ -1,6 +1,6 @@
 services:
   redis:
-    image: redis:7.4-alpine
+    image: redis:7.4.12-alpine
     ports:
       - "6379:6379"
     healthcheck:
@@ -21,8 +21,8 @@ services:
       NEW_RELIC_DISTRIBUTED_TRACING_SAMPLER_ROOT: always_on
       NEW_RELIC_SPAN_EVENTS_MAX_SAMPLES_STORED: "10000"
       SHOP_EXPORT_STATS: ${SHOP_EXPORT_STATS:-true}
-    ports:
-      - "8080:8080"
+    expose:
+      - "8080"
     depends_on:
       redis:
         condition: service_healthy
@@ -42,3 +42,22 @@ services:
     depends_on:
       shop:
         condition: service_healthy
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      shop:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:

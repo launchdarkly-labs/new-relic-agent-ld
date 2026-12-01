@@ -1,0 +1,28 @@
+# Single origin for the demo. /api/* goes to shop, everything else to stage.
+# SITE_ADDRESS is a hostname. "localhost" gets a locally trusted certificate from Caddy's
+# internal CA. A public hostname gets a Let's Encrypt certificate automatically.
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy shop:8080 {
+			# Resolve the service name on each request so `--scale shop=N` is picked up.
+			dynamic a shop 8080 {
+				refresh 5s
+			}
+			lb_policy least_conn
+			fail_duration 5s
+		}
+	}
+
+	handle {
+		# stage arrives in Milestone 2.
+		respond "Break the Release. The wall arrives in Milestone 2." 200
+	}
+
+	log {
+		output stdout
+		format json
+		level WARN
+	}
+}
