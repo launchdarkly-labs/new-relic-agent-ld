@@ -13,6 +13,7 @@ from fastapi import WebSocket
 from stage.nr_api import NewRelicPanel
 from stage.phones import Phones
 from stage.registry import RoundTracker, UserRegistry
+from stage.replay import Player, Recorder
 from stage.rounds import RoundController
 
 log = logging.getLogger("stage.hub")
@@ -32,12 +33,15 @@ class WallHub:
         controller: RoundController,
         phones: Phones,
         panel: NewRelicPanel | None = None,
+        recorder: Recorder | None = None,
     ) -> None:
         self.registry = registry
         self.tracker = tracker
         self.controller = controller
         self.phones = phones
         self.panel = panel
+        self.recorder = recorder
+        self.player = Player(self.broadcast)
         self.sockets: set[WebSocket] = set()
         self.phone_sockets: set[WebSocket] = set()
         self._changes: dict[int, int] = {}
@@ -54,12 +58,32 @@ class WallHub:
         rings.sort()
         return rings
 
+    @property
+    def replaying(self) -> bool:
+        return self.player.playing
+
+    async def start_replay(self, recording: dict[str, Any]) -> None:
+        self.player.start(recording, self._replay_done)
+
+    async def stop_replay(self) -> None:
+        await self.player.stop()
+
+    async def _replay_done(self) -> None:
+        """Back to live: every wall gets a fresh live snapshot, with no replay badge."""
+        self._changes = {}
+        await self.broadcast(self.hello())
+
     def phone_round(self) -> dict[str, Any]:
         """What a phone needs to know about the round. Phase comes from LaunchDarkly's status."""
+        if self.replaying:
+            # Phones are told plainly that the wall is showing a recording.
+            return {"phase": "REPLAY", "message": ""}
         s = self.controller.state
         return {"phase": s.phase, "message": s.message}
 
     def hello(self) -> dict[str, Any]:
+        if self.replaying:
+            return self.player.hello()
         users = self.registry.snapshot()
         users["p"] = self.phone_rings()
         return {
@@ -67,6 +91,7 @@ class WallHub:
             "users": users,
             "round": self.controller.public(),
             "nr": self.panel.public() if self.panel else None,
+            "replay": None,
         }
 
     async def connect(self, ws: WebSocket) -> bool:
@@ -103,6 +128,7 @@ class WallHub:
             "p": self.phone_rings(),
             "round": self.controller.public(),
             "nr": self.panel.public() if self.panel else None,
+            "replay": None,
         }
 
     async def broadcast(self, message: dict[str, Any]) -> None:
@@ -121,7 +147,12 @@ class WallHub:
     async def run_ticker(self) -> None:
         while True:
             await asyncio.sleep(TICK_SECONDS)
-            await self.broadcast(self.tick_message())
+            if self.replaying:
+                continue  # the player owns the walls; live events keep accumulating
+            message = self.tick_message()
+            if self.recorder is not None:
+                self.recorder.observe(message, self.hello)
+            await self.broadcast(message)
 
     async def connect_phone(self, ws: WebSocket) -> bool:
         if len(self.phone_sockets) >= MAX_PHONE_SOCKETS:

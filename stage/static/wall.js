@@ -312,6 +312,20 @@
     setText("nr-status", status);
   }
 
+  // Replay mode: the badge is driven only by the server's replay marker on each message.
+  function renderReplay(replay) {
+    const on = Boolean(replay);
+    document.body.classList.toggle("replay", on);
+    el("replay-badge").hidden = !on;
+    if (on) {
+      const when = replay.recorded_at ? new Date(replay.recorded_at) : null;
+      const text = when && !isNaN(when)
+        ? "Recorded " + when.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+        : "Not live";
+      setText("replay-when", text);
+    }
+  }
+
   function renderBoard(entries) {
     const list = el("board");
     const signature = JSON.stringify(entries.slice(0, 3));
@@ -358,9 +372,13 @@
     const now = performance.now();
     if (msg.t === "hello") {
       const users = msg.users;
+      count = 0;
       ensure(users.n);
       for (let i = 0; i < users.n; i += 1) states[i] = users.s.charCodeAt(i);
+      rippleStart = -Infinity;
+      round = { phase: "IDLE", counts: {} };
       phones = new Map(users.p || []);
+      phoneSignature = "";
       applyCount(users.n);
       dirty = true;
     } else if (msg.t === "tick") {
@@ -382,6 +400,7 @@
         }
       }
     }
+    renderReplay(msg.replay);
     if (msg.round) renderRound(msg.round);
     if (msg.nr !== undefined) renderNewRelic(msg.nr);
     renderPhones();
@@ -393,7 +412,7 @@
     const ws = new WebSocket(scheme + location.host + "/ws/wall");
     ws.onopen = () => {
       retry = 500;
-      el("conn").textContent = "Live";
+      el("conn").textContent = "Connected";
       el("conn").classList.add("live");
     };
     ws.onmessage = (e) => onMessage(JSON.parse(e.data));

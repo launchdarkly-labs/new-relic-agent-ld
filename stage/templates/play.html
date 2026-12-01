@@ -46,7 +46,7 @@
   <div class="card" id="round-card" role="status">
     <div class="label">The release</div>
     <div class="big" id="round-text">No release is rolling out</div>
-    <div class="detail">Status from LaunchDarkly</div>
+    <div class="detail" id="round-source">Status from LaunchDarkly</div>
   </div>
 
   <div class="card" id="version-card">
@@ -74,7 +74,8 @@
         CAUGHT: "LaunchDarkly rolled it back",
         SHIPPED: "The release shipped",
         TIMEOUT: "The round was ended",
-        RESETTING: "Getting ready for the next release"
+        RESETTING: "Getting ready for the next release",
+        REPLAY: "The wall is showing a recorded run"
       };
       var el = function (id) { return document.getElementById(id); };
       var orders = 0;
@@ -87,6 +88,7 @@
         if (!round) return;
         el("round-card").className = "card " + round.phase;
         el("round-text").textContent = ROUND_TEXT[round.phase] || ROUND_TEXT.IDLE;
+        el("round-source").textContent = round.phase === "REPLAY" ? "Not live" : "Status from LaunchDarkly";
       }
 
       function showOrder(data) {

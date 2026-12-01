@@ -24,6 +24,8 @@ def main() -> int:
     sub.add_parser("state")
     sub.add_parser("abort")
     sub.add_parser("clear-leaderboard")
+    sub.add_parser("replay")
+    sub.add_parser("replay-stop")
     p.add_argument("--url", default=os.environ.get("STAGE_URL", "http://127.0.0.1:8000"))
     args = p.parse_args()
 
@@ -32,6 +34,13 @@ def main() -> int:
 
     if args.cmd == "state":
         print(json.dumps(client.get("/admin/state").json(), indent=2))
+        return 0
+    if args.cmd == "replay":
+        resp = client.post("/admin/replay/start", json={})
+        print(json.dumps(resp.json()))
+        return 0 if resp.status_code == 201 else 1
+    if args.cmd == "replay-stop":
+        print(json.dumps(client.post("/admin/replay/stop").json()))
         return 0
     if args.cmd == "clear-leaderboard":
         print(json.dumps(client.post("/admin/leaderboard/clear").json()))

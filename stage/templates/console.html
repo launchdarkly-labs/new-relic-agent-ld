@@ -120,7 +120,7 @@
       <button class="danger" id="abort">Abort round<small>LaunchDarkly rolls the release back</small></button>
       <button class="danger" id="reset">Reset<small>Stop everything and clean the flag</small></button>
       <button class="danger" id="clear-board">Clear leaderboard<small>Remove every entry</small></button>
-      <button id="replay" disabled>Replay mode<small>Arrives in Milestone 6</small></button>
+      <button id="replay" disabled>Play recorded run<small id="replay-detail">No recorded run yet</small></button>
     </div>
 
     <h2>Look closer</h2>
@@ -215,6 +215,13 @@
         });
       });
       el("abort").addEventListener("click", function () { api("POST", "/admin/round/abort").then(poll); });
+      var replayActive = false;
+      el("replay").addEventListener("click", function () {
+        api("POST", replayActive ? "/admin/replay/stop" : "/admin/replay/start", {}).then(function (r) {
+          if (r.status >= 400) el("notice").textContent = r.data.error || "Replay could not start";
+          poll();
+        });
+      });
       el("clear-board").addEventListener("click", function () {
         if (window.confirm("Remove every leaderboard entry?")) api("POST", "/admin/leaderboard/clear").then(poll);
       });
@@ -254,6 +261,22 @@
           return tr;
         });
         el("board").replaceChildren.apply(el("board"), rows);
+        var replay = state.replay || { recordings: [] };
+        replayActive = Boolean(replay.active);
+        var newest = replay.recordings.filter(function (m) { return m.result === "CAUGHT"; })[0] || replay.recordings[0];
+        var button = el("replay");
+        button.firstChild.textContent = replayActive ? "Stop replay" : "Play recorded run";
+        button.disabled = !(replayActive || (newest && phase === "IDLE"));
+        el("replay-detail").textContent = replayActive
+          ? "The wall shows a Recorded run badge"
+          : newest
+            ? (LABELS[newest.failure] || newest.failure) + ", caught in " + newest.seconds + " s"
+            : "No recorded run yet";
+        if (replayActive) {
+          el("live-phase").textContent = "Recorded run playing";
+          el("live-detail").textContent = "Nothing live is happening. Stop the replay to run a round.";
+          el("ship").disabled = true;
+        }
         refreshBuilder();
       }
 

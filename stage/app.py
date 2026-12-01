@@ -38,11 +38,16 @@ from stage.links import ld_monitoring_url, nr_query_url, nr_traces_url
 from stage.nr_api import NewRelic, NewRelicError, NewRelicPanel
 from stage.phones import COOKIE_NAME, SESSION_TTL_SECONDS, Phones, qr_svg
 from stage.registry import RoundTracker, UserRegistry
+from stage.replay import Recorder
 from stage.rounds import RoundBusy, RoundController, RoundError
 
 log = logging.getLogger("stage")
 HERE = Path(__file__).resolve().parent
 BRAND_FILES = {"launchdarkly": "launchdarkly.svg", "newrelic": "newrelic.svg"}
+
+
+class StartReplay(BaseModel):
+    id: str | None = None
 
 
 class StartRound(BaseModel):
@@ -120,7 +125,9 @@ def create_app(
         panel = NewRelicPanel(
             the_nr, settings.nr_panel_window_seconds, settings.nr_panel_interval_seconds
         )
-        hub = WallHub(registry, tracker, controller, phones, panel)
+        recorder = Recorder(settings.recordings_dir)
+        hub = WallHub(registry, tracker, controller, phones, panel, recorder)
+        app.state.recorder = recorder
         app.state.nr = the_nr
         app.state.panel = panel
         app.state.controller = controller
@@ -147,6 +154,7 @@ def create_app(
             tasks.append(asyncio.create_task(hub.run_ticker()))
             tasks.append(asyncio.create_task(hub.run_phone_ticker()))
             tasks.append(asyncio.create_task(panel.run()))
+            tasks.append(asyncio.create_task(controller.run_watchdog()))
             if redis_client is not None:
                 tasks.append(asyncio.create_task(hub.run_pump(redis_client)))
             sdk_client = await asyncio.to_thread(
@@ -314,6 +322,11 @@ def create_app(
             "leaderboard": controller.leaderboard,
             "rounds_finished": controller.rounds_finished,
             "failure_active": await controller.store.failure_active(),
+            "replay": {
+                "active": hub.replaying,
+                "playing": hub.player.badge(),
+                "recordings": app.state.recorder.list()[:6],
+            },
             "users": len(registry),
             "events_seen": hub.events_seen,
             "walls": len(hub.sockets),
@@ -327,6 +340,8 @@ def create_app(
     ) -> JSONResponse:
         require_pin(x_console_pin)
         controller: RoundController = app.state.controller
+        if app.state.hub.replaying:
+            return JSONResponse({"error": "A recorded run is playing"}, status_code=409)
         try:
             await controller.start(body.failure, body.severity, body.initials)
         except RoundBusy as exc:
@@ -342,6 +357,8 @@ def create_app(
         """The console's path: countdown first, then the release starts."""
         require_pin(x_console_pin)
         controller: RoundController = app.state.controller
+        if app.state.hub.replaying:
+            return JSONResponse({"error": "A recorded run is playing"}, status_code=409)
         try:
             await controller.arm(body.failure, body.severity, body.initials)
         except RoundBusy as exc:
@@ -397,6 +414,29 @@ def create_app(
         return JSONResponse(
             {"rows": rows, "nrql": nrql, "open_in_newrelic": nr_query_url(the_nr.account_id, nrql)}
         )
+
+    @app.post("/admin/replay/start")
+    async def admin_replay_start(
+        body: StartReplay, x_console_pin: str | None = Header(default=None)
+    ) -> JSONResponse:
+        """Play a recorded round on the wall. Touches nothing outside stage."""
+        require_pin(x_console_pin)
+        hub: WallHub = app.state.hub
+        if hub.replaying:
+            return JSONResponse({"error": "A recorded run is already playing"}, status_code=409)
+        if app.state.controller.state.phase != "IDLE":
+            return JSONResponse({"error": "Wait for the round to finish"}, status_code=409)
+        recording = await asyncio.to_thread(app.state.recorder.load, body.id)
+        if recording is None:
+            return JSONResponse({"error": "No recorded run is available yet"}, status_code=404)
+        await hub.start_replay(recording)
+        return JSONResponse({"replay": hub.player.badge()}, status_code=201)
+
+    @app.post("/admin/replay/stop")
+    async def admin_replay_stop(x_console_pin: str | None = Header(default=None)) -> dict[str, Any]:
+        require_pin(x_console_pin)
+        await app.state.hub.stop_replay()
+        return {"replay": None}
 
     @app.post("/admin/leaderboard/clear")
     async def admin_clear_board(x_console_pin: str | None = Header(default=None)) -> dict[str, Any]:

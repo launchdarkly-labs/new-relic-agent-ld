@@ -31,6 +31,7 @@ class Settings:
     result_hold_seconds: float = 12.0
     arm_countdown_seconds: float = 5.0
     cooldown_seconds: float = 8.0
+    unreachable_grace_seconds: float = 60.0
     poll_seconds: float = 3.0
     max_users: int = 6000
     slow_ms: int = 300
@@ -45,6 +46,7 @@ class Settings:
     nr_graphql_url: str = "https://api.newrelic.com/graphql"
     nr_panel_window_seconds: int = 30
     nr_panel_interval_seconds: float = 5.0
+    recordings_dir: str = "/data/recordings"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -64,6 +66,7 @@ class Settings:
             result_hold_seconds=float(e.get("ROUND_RESULT_HOLD_SECONDS", "12")),
             arm_countdown_seconds=float(e.get("ROUND_COUNTDOWN_SECONDS", "5")),
             cooldown_seconds=float(e.get("ROUND_COOLDOWN_SECONDS", "8")),
+            unreachable_grace_seconds=float(e.get("ROUND_UNREACHABLE_GRACE_SECONDS", "60")),
             poll_seconds=float(e.get("ROUND_POLL_SECONDS", "3")),
             max_users=int(e.get("WALL_MAX_USERS", "6000")),
             slow_ms=int(e.get("SHOP_SLOW_MS", "300")),
@@ -78,4 +81,5 @@ class Settings:
             nr_graphql_url=e.get("NEW_RELIC_GRAPHQL_URL", "https://api.newrelic.com/graphql"),
             nr_panel_window_seconds=int(e.get("NR_PANEL_WINDOW_SECONDS", "30")),
             nr_panel_interval_seconds=float(e.get("NR_PANEL_INTERVAL_SECONDS", "5")),
+            recordings_dir=e.get("RECORDINGS_DIR", "/data/recordings"),
         )
