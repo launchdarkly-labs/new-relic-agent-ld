@@ -16,7 +16,7 @@ how we got here, including the period from 2026-11-19 to 2026-11-20 when no metr
 | 4 | Time to automatic rollback? | **24 to 43 s** | All nine failure rounds reverted. Target was 90 s. Table below. |
 | 5 | Multi-context with the agent's hook? | **no** | Empty `feature_flag.context.id`. Use a single `user` context. |
 | 6 | Second evaluation overwrites? | **yes** | One evaluation per transaction stands. |
-| 7 | New Relic attribute names? | **answered** | `feature_flag.result.value` on the view span, `http.statusCode` on the entry span, `duration` on both. |
+| 7 | New Relic attribute names? | **answered, revised in Milestone 5** | Spans carry `feature_flag.result.value`, but take about 160 s to become queryable. The wall panel uses Transaction events with `checkout.variation`, `http.statusCode`, and `duration`. See `docs/milestone-5.md`. |
 | 8 | Cost of an hour of traffic? | **answered** | New Relic about 0.3 to 0.4 GB per hour. LaunchDarkly about 6.4 million spans per hour at 150 requests per second. |
 
 ## Final run, 2026-12-01, 18:25 to 18:43 UTC
