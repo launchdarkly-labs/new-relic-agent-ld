@@ -241,6 +241,67 @@ class RoundController:
         elif self.state.phase == ARMED:
             # The countdown did not survive the restart. The attendee picks again.
             await self._set(phase=IDLE, message="")
+        if self.state.phase == IDLE:
+            self._task = asyncio.create_task(self._recover_idle())
+
+    async def _recover_idle(self) -> None:
+        """Startup with no round in progress: make sure nothing was left behind.
+
+        If stage lost its state while a release was running, LaunchDarkly would still be rolling
+        out and the failure mode would still be set, with nobody watching. Stop both.
+        """
+        try:
+            async with self._lock:
+                if self.state.phase != IDLE:
+                    return
+                await self.store.clear_failure()
+                stopped = await self._clean_flag("Stopped at startup: no round was in progress")
+                if stopped:
+                    log.warning("stopped a release left running from before the restart")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("startup cleanup could not reach LaunchDarkly: %s", exc)
+
+    async def _clean_flag(self, comment: str) -> bool:
+        """Stop any active release and put the rule on v1. Returns True if a release was stopped."""
+        flag_key = self.settings.ld_flag_key
+        active = await self._call(self.ld.active_release, flag_key)
+        if active:
+            await self._call(self.ld.stop_release, flag_key, active["id"], ROLL_BACK, comment)
+        await self._confirm_rule_on_v1()
+        return bool(active)
+
+    async def ensure_alive(self) -> None:
+        """Watchdog. If a round is in flight but nothing is driving it, pick it back up."""
+        task = self._task
+        if task is not None and not task.done():
+            return
+        async with self._lock:
+            task = self._task
+            if task is not None and not task.done():
+                return
+            phase = self.state.phase
+            if phase == ROLLING and self.state.release_id:
+                log.warning("watchdog: restarting the release watcher")
+                self.tracker.running = True
+                self._task = asyncio.create_task(self._watch())
+            elif phase in RESULT_PHASES or phase == RESETTING:
+                log.warning("watchdog: finishing a round stuck in %s", phase)
+                self._task = asyncio.create_task(self._finish())
+            elif phase == ARMED:
+                log.warning("watchdog: clearing a countdown that never started a release")
+                await self._set(phase=IDLE, armed_until=None, message="")
+
+    async def run_watchdog(self, interval: float = 5.0) -> None:
+        while True:
+            await self.sleep(interval)
+            try:
+                await self.ensure_alive()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("watchdog failed")
 
     async def arm(self, failure: str, severity: int, initials: str) -> RoundState:
         """An attendee has chosen. Show the countdown, then start the release."""
@@ -302,8 +363,15 @@ class RoundController:
         rule = self.ld.find_rule(flag, self.settings.rule_description)
         if rule is None:
             raise RoundError("rollout rule is missing; run scripts/setup_ld.py")
-        if await self._call(self.ld.active_release, flag_key):
-            raise RoundError("a release is already active on the flag")
+        active = await self._call(self.ld.active_release, flag_key)
+        if active:
+            # A leftover from a round that ended without LaunchDarkly's confirmation.
+            log.warning("stopping a leftover release before starting the round")
+            await self._call(
+                self.ld.stop_release, flag_key, active["id"], ROLL_BACK, "Leftover release stopped"
+            )
+            flag = await self._call(self.ld.get_flag, flag_key)
+            rule = self.ld.find_rule(flag, self.settings.rule_description)
         if rule.get("variation") != 0 or rule.get("rollout"):
             await self._reset_rule(rule["_id"], ids["v1"])
 
@@ -351,7 +419,6 @@ class RoundController:
             return
         if self.state.phase != ROLLING or not self.state.release_id:
             return
-        self._timeout_requested = True
         await self._call(
             self.ld.stop_release,
             self.settings.ld_flag_key,
@@ -359,6 +426,7 @@ class RoundController:
             ROLL_BACK,
             OPERATOR_MESSAGE,
         )
+        self._timeout_requested = True
         self.wake.set()
 
     async def reset(self) -> None:
@@ -451,6 +519,7 @@ class RoundController:
         log.info("leaderboard entry", extra={"extra_fields": entry})
 
     async def _watch(self) -> None:
+        """Follow the release until LaunchDarkly reports an outcome. Never gives up silently."""
         try:
             while True:
                 try:
@@ -461,29 +530,46 @@ class RoundController:
                 try:
                     if await self.refresh():
                         break
-                except LDApiError as exc:
+                except Exception as exc:
                     log.warning("release refresh failed: %s", exc)
-                    continue
                 started = self.state.local_started or self.clock()
-                over = self.clock() - started > self.settings.round_timeout_seconds
-                if over and not self._timeout_requested:
-                    await self.abort()
+                elapsed = self.clock() - started
+                limit = self.settings.round_timeout_seconds
+                if elapsed > limit and not self._timeout_requested:
+                    try:
+                        await self.abort()
+                    except Exception as exc:
+                        log.warning("could not stop the release at the time limit: %s", exc)
+                if elapsed > limit + self.settings.unreachable_grace_seconds:
+                    # LaunchDarkly has confirmed nothing. End the round here without claiming a
+                    # rollback, and clear the failure mode so nobody is still being hurt.
+                    self.tracker.end()
+                    await self._set(
+                        phase=TIMEOUT, message="Round ended. LaunchDarkly did not answer."
+                    )
+                    break
             await self._finish()
         except asyncio.CancelledError:
             raise
         except Exception:
-            log.exception("round watcher failed")
+            log.exception("round watcher failed; the watchdog will pick the round back up")
 
     async def _finish(self) -> None:
-        if self.state.phase in RESULT_PHASES:
-            await self.sleep(self.settings.result_hold_seconds)
-        await self._set(phase=RESETTING)
-        await self.store.clear_failure()
+        """Hold the result, then clean up. Always ends in IDLE."""
         try:
-            await self._confirm_rule_on_v1()
-        except LDApiError as exc:
-            log.error("reset could not confirm the rule serves v1: %s", exc)
-        await self.sleep(self.settings.cooldown_seconds)
+            if self.state.phase in RESULT_PHASES:
+                await self.sleep(self.settings.result_hold_seconds)
+            await self._set(phase=RESETTING)
+            await self.store.clear_failure()
+            try:
+                await self._clean_flag("Round cleanup")
+            except Exception as exc:
+                log.error("reset could not confirm the flag is clean: %s", exc)
+            await self.sleep(self.settings.cooldown_seconds)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("round cleanup hit an error")
         self.rounds_finished += 1
         await self._set(phase=IDLE, message="")
 

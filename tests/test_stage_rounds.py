@@ -62,6 +62,7 @@ class FakeLD(LDApi):
 
     def stop_release(self, flag_key, release_id, resolution="", comment=""):
         self.calls.append(("stop", resolution, comment))
+        self.active = None
         self.script = [release("reverted", "reverted_manual", started=1000, ended=9000)]
         return self.script[0]
 
@@ -212,15 +213,24 @@ async def test_start_failure_clears_failure_mode_and_stays_idle():
 
 
 @pytest.mark.asyncio
-async def test_rejects_bad_input_and_active_release():
-    controller, ld, _, _ = make([release("in_progress")])
+async def test_rejects_bad_input():
+    controller, _, _, _ = make([release("in_progress")])
     with pytest.raises(RoundError):
         await controller.start("meltdown", 1)
     with pytest.raises(RoundError):
         await controller.start("latency", 9)
-    ld.active = {"id": "other"}
-    with pytest.raises(RoundError):
-        await controller.start("latency", 1)
+    assert controller.state.phase == IDLE
+
+
+@pytest.mark.asyncio
+async def test_a_leftover_release_is_stopped_before_a_new_round():
+    controller, ld, _, _ = make([release("in_progress", started=1000)])
+    ld.active = {"id": "leftover"}
+    await controller.start("latency", 1)
+    stops = [c for c in ld.calls if c[0] == "stop"]
+    assert stops and stops[0][2] == "Leftover release stopped"
+    assert ld.calls.index(stops[0]) < ld.calls.index([c for c in ld.calls if c[0] == "start"][0])
+    controller._task.cancel()
 
 
 @pytest.mark.asyncio
