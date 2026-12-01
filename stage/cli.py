@@ -20,8 +20,10 @@ def main() -> int:
     r = sub.add_parser("round")
     r.add_argument("--failure", default="latency", choices=["none", "latency", "5xx", "error"])
     r.add_argument("--severity", type=int, default=2)
+    r.add_argument("--initials", default="", help="three letters to put the round on the board")
     sub.add_parser("state")
     sub.add_parser("abort")
+    sub.add_parser("clear-leaderboard")
     p.add_argument("--url", default=os.environ.get("STAGE_URL", "http://127.0.0.1:8000"))
     args = p.parse_args()
 
@@ -31,12 +33,16 @@ def main() -> int:
     if args.cmd == "state":
         print(json.dumps(client.get("/admin/state").json(), indent=2))
         return 0
+    if args.cmd == "clear-leaderboard":
+        print(json.dumps(client.post("/admin/leaderboard/clear").json()))
+        return 0
     if args.cmd == "abort":
         print(json.dumps(client.post("/admin/round/abort").json()["round"], indent=2))
         return 0
 
     resp = client.post(
-        "/admin/round/start", json={"failure": args.failure, "severity": args.severity}
+        "/admin/round/start",
+        json={"failure": args.failure, "severity": args.severity, "initials": args.initials},
     )
     if resp.status_code != 201:
         print(json.dumps({"start_failed": resp.status_code, "body": resp.json()}))

@@ -10,7 +10,10 @@
 </head>
 <body data-phase="IDLE">
   <header class="top">
-    <h1>Break the release</h1>
+    <div class="title">
+      <h1>Break the release</h1>
+      <div class="player" id="player"></div>
+    </div>
     <div class="banner" id="banner" role="status">Connecting to the wall</div>
     <div class="conn" id="conn">Offline</div>
   </header>
@@ -44,6 +47,21 @@
     </section>
 
     <section class="center" aria-label="Live requests">
+      <div class="attract" id="attract">
+        <img class="qr-big" src="/qr.svg" alt="QR code for {{ join_display }}">
+        <div>
+          <div class="headline">Scan to join. Then break the release.</div>
+          <div class="url">{{ join_display }}</div>
+          <div class="source">Your phone becomes one of the dots</div>
+        </div>
+      </div>
+      <div class="armed" id="armed">
+        <div class="countdown" id="countdown">5</div>
+        <div>
+          <div class="headline" id="armed-who">Get ready</div>
+          <div class="url" id="armed-what"></div>
+        </div>
+      </div>
       <div class="counters">
         <div class="counter timer">
           <div class="value" id="timer">0.0</div>
@@ -100,7 +118,13 @@
         <div class="url">{{ join_display }}</div>
       </div>
     </div>
-    <div class="slot">Leaderboard arrives in Milestone 4</div>
+    <div class="board">
+      <div class="board-head">
+        <span class="title">Leaderboard</span>
+        <span class="source">Rollbacks reported by LaunchDarkly. User counts from the shop event stream.</span>
+      </div>
+      <ol id="board"></ol>
+    </div>
   </footer>
 
   <script src="/static/wall.js" defer></script>

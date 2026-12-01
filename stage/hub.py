@@ -53,8 +53,8 @@ class WallHub:
 
     def phone_round(self) -> dict[str, Any]:
         """What a phone needs to know about the round. Phase comes from LaunchDarkly's status."""
-        r = self.controller.public()
-        return {"phase": r["phase"], "message": r["message"]}
+        s = self.controller.state
+        return {"phase": s.phase, "message": s.message}
 
     def hello(self) -> dict[str, Any]:
         users = self.registry.snapshot()

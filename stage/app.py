@@ -45,6 +45,7 @@ BRAND_FILES = {"launchdarkly": "launchdarkly.svg", "newrelic": "newrelic.svg"}
 class StartRound(BaseModel):
     failure: str = "none"
     severity: int = 0
+    initials: str = ""
 
 
 def _start_flag_listener(
@@ -279,12 +280,21 @@ def create_app(
         finally:
             hub.disconnect(ws)
 
+    @app.get("/console", response_class=HTMLResponse)
+    async def console(request: Request) -> HTMLResponse:
+        # The page itself holds nothing secret. Every action it takes needs the PIN.
+        return templates.TemplateResponse(request, "console.html", {})
+
     @app.get("/admin/state")
     async def admin_state(x_console_pin: str | None = Header(default=None)) -> dict[str, Any]:
         require_pin(x_console_pin)
         hub: WallHub = app.state.hub
+        controller: RoundController = app.state.controller
         return {
-            "round": app.state.controller.public(),
+            "round": controller.public(),
+            "leaderboard": controller.leaderboard,
+            "rounds_finished": controller.rounds_finished,
+            "failure_active": await controller.store.failure_active(),
             "users": len(registry),
             "events_seen": hub.events_seen,
             "walls": len(hub.sockets),
@@ -299,12 +309,39 @@ def create_app(
         require_pin(x_console_pin)
         controller: RoundController = app.state.controller
         try:
-            await controller.start(body.failure, body.severity)
+            await controller.start(body.failure, body.severity, body.initials)
         except RoundBusy as exc:
             return JSONResponse({"error": str(exc)}, status_code=409)
         except RoundError as exc:
             return JSONResponse({"error": str(exc), "detail": exc.detail}, status_code=400)
         return JSONResponse({"round": controller.public()}, status_code=201)
+
+    @app.post("/admin/round/arm")
+    async def admin_arm(
+        body: StartRound, x_console_pin: str | None = Header(default=None)
+    ) -> JSONResponse:
+        """The console's path: countdown first, then the release starts."""
+        require_pin(x_console_pin)
+        controller: RoundController = app.state.controller
+        try:
+            await controller.arm(body.failure, body.severity, body.initials)
+        except RoundBusy as exc:
+            return JSONResponse({"error": str(exc)}, status_code=409)
+        except RoundError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse({"round": controller.public()}, status_code=201)
+
+    @app.post("/admin/leaderboard/clear")
+    async def admin_clear_board(x_console_pin: str | None = Header(default=None)) -> dict[str, Any]:
+        require_pin(x_console_pin)
+        await app.state.controller.clear_leaderboard()
+        return {"leaderboard": []}
+
+    @app.post("/admin/round/reset")
+    async def admin_reset(x_console_pin: str | None = Header(default=None)) -> dict[str, Any]:
+        require_pin(x_console_pin)
+        await app.state.controller.reset()
+        return {"round": app.state.controller.public()}
 
     @app.post("/admin/round/abort")
     async def admin_abort(x_console_pin: str | None = Header(default=None)) -> dict[str, Any]:

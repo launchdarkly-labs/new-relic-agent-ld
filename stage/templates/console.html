@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Break the release console</title>
+  <style>
+    @font-face { font-family: "Sora"; src: url("/static/fonts/sora-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+    @font-face { font-family: "Inter"; src: url("/static/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    :root {
+      --ld-black: #191919; --white: #ffffff; --gray-02: #d1d6d9; --gray-04: #6d6e71;
+      --lime: #ddff46; --blue: #405bff; --pink: #ff35a2; --orange: #ff9d29; --cyan: #3dd6f5;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--ld-black); color: var(--gray-02); font-family: "Inter", sans-serif; font-size: 18px; }
+    body { padding: 24px; max-width: 1100px; margin: 0 auto; }
+    h1, h2, .big { font-family: "Sora", sans-serif; font-weight: 700; color: var(--white); margin: 0; }
+    h1 { font-size: 28px; }
+    h2 { font-size: 22px; margin: 28px 0 12px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+    #status { font-size: 16px; }
+    button {
+      font: inherit; font-family: "Sora", sans-serif; font-weight: 700; font-size: 20px;
+      color: var(--white); background: transparent; border: 2px solid var(--gray-04);
+      border-radius: 14px; padding: 18px 16px; cursor: pointer; min-height: 64px;
+    }
+    button:disabled { color: var(--gray-04); cursor: default; }
+    button.selected { border-color: var(--lime); color: var(--lime); }
+    button.go { background: var(--lime); border-color: var(--lime); color: var(--ld-black); font-size: 26px; width: 100%; }
+    button.go:disabled { background: transparent; border-color: var(--gray-04); color: var(--gray-04); }
+    button.danger { border-color: var(--pink); color: var(--pink); }
+    .choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .choices small { display: block; font-family: "Inter", sans-serif; font-weight: 400; font-size: 14px; color: var(--gray-02); margin-top: 6px; }
+    .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .initials { display: flex; gap: 16px; justify-content: center; }
+    .letter { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .letter .big { font-size: 72px; line-height: 1; width: 96px; text-align: center; }
+    .letter button { width: 96px; min-height: 52px; padding: 8px; }
+    .panel { border: 2px solid var(--gray-04); border-radius: 16px; padding: 18px; }
+    #live .big { font-size: 34px; }
+    #live .detail { margin-top: 6px; }
+    #notice { min-height: 1.4em; margin-top: 10px; color: var(--orange); }
+    .ops { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .ops small { display: block; font-family: "Inter", sans-serif; font-weight: 400; font-size: 13px; margin-top: 4px; color: var(--gray-02); }
+    #gate { max-width: 420px; margin: 12vh auto 0; }
+    #gate input {
+      font: inherit; font-size: 28px; width: 100%; padding: 14px; margin: 14px 0;
+      background: transparent; color: var(--white); border: 2px solid var(--gray-04); border-radius: 14px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 16px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--gray-04); }
+    th { color: var(--gray-02); font-weight: 400; }
+    td { color: var(--white); }
+    [hidden] { display: none !important; }
+    @media (max-width: 760px) { .choices, .ops { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+  <section id="gate">
+    <h1>Console</h1>
+    <p>Enter the console PIN.</p>
+    <form id="gate-form">
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="Console PIN">
+      <button class="go" type="submit">Unlock</button>
+    </form>
+    <p id="gate-notice" role="alert"></p>
+  </section>
+
+  <section id="main" hidden>
+    <header>
+      <h1>Break the release</h1>
+      <span id="status" role="status">Connecting</span>
+    </header>
+
+    <div class="panel" id="live" style="margin-top:16px">
+      <div class="big" id="live-phase">Ready for the next release</div>
+      <div class="detail" id="live-detail">Pick what to ship.</div>
+    </div>
+
+    <div id="builder">
+      <h2>1. What do you want to ship?</h2>
+      <div class="choices" id="choices">
+        <button data-failure="latency">Slow query<small>Adds latency to each request</small></button>
+        <button data-failure="5xx">Bad deploy<small>Returns errors without crashing</small></button>
+        <button data-failure="error">Unhandled exception<small>Crashes inside the request</small></button>
+        <button data-failure="none">Good release<small>Nothing wrong</small></button>
+      </div>
+
+      <div id="level-block">
+        <h2>2. How bad?</h2>
+        <div class="levels" id="levels">
+          <button data-severity="1">Mild</button>
+          <button data-severity="2">Bad</button>
+          <button data-severity="3">Terrible</button>
+        </div>
+      </div>
+
+      <h2>3. Your initials</h2>
+      <div class="initials" id="initials">
+        <div class="letter"><button data-step="1" aria-label="Next letter">▲</button><div class="big" data-letter>A</div><button data-step="-1" aria-label="Previous letter">▼</button></div>
+        <div class="letter"><button data-step="1" aria-label="Next letter">▲</button><div class="big" data-letter>A</div><button data-step="-1" aria-label="Previous letter">▼</button></div>
+        <div class="letter"><button data-step="1" aria-label="Next letter">▲</button><div class="big" data-letter>A</div><button data-step="-1" aria-label="Previous letter">▼</button></div>
+      </div>
+
+      <div style="margin-top:24px">
+        <button class="go" id="ship" disabled>Ship it</button>
+        <div id="notice" role="alert"></div>
+      </div>
+    </div>
+
+    <h2>Operator</h2>
+    <div class="ops">
+      <button class="danger" id="abort">Abort round<small>LaunchDarkly rolls the release back</small></button>
+      <button class="danger" id="reset">Reset<small>Stop everything and clean the flag</small></button>
+      <button class="danger" id="clear-board">Clear leaderboard<small>Remove every entry</small></button>
+      <button id="replay" disabled>Replay mode<small>Arrives in Milestone 6</small></button>
+    </div>
+
+    <h2>Leaderboard</h2>
+    <table>
+      <thead><tr><th>#</th><th>Initials</th><th>Shipped</th><th>Level</th><th>Caught in</th><th>Users affected</th></tr></thead>
+      <tbody id="board"></tbody>
+    </table>
+  </section>
+
+  <script>
+    (function () {
+      "use strict";
+      var LABELS = { latency: "Slow query", "5xx": "Bad deploy", error: "Unhandled exception", none: "Good release" };
+      var PHASE_TEXT = {
+        IDLE: "Ready for the next release",
+        ARMED: "Shipping in",
+        ROLLING: "Rolling out",
+        CAUGHT: "Rolled back by LaunchDarkly",
+        SHIPPED: "Release shipped",
+        TIMEOUT: "Round ended",
+        RESETTING: "Resetting"
+      };
+      var el = function (id) { return document.getElementById(id); };
+      var pin = sessionStorage.getItem("btr_pin") || "";
+      var choice = { failure: null, severity: null };
+      var phase = "IDLE";
+
+      function api(method, path, body) {
+        return fetch(path, {
+          method: method,
+          headers: { "X-Console-Pin": pin, "Content-Type": "application/json" },
+          body: body ? JSON.stringify(body) : undefined
+        }).then(function (resp) {
+          return resp.json().catch(function () { return {}; }).then(function (data) {
+            return { status: resp.status, data: data };
+          });
+        });
+      }
+
+      function initials() {
+        return Array.prototype.map.call(document.querySelectorAll("[data-letter]"), function (n) { return n.textContent; }).join("");
+      }
+
+      function refreshBuilder() {
+        var needsLevel = choice.failure && choice.failure !== "none";
+        el("level-block").hidden = choice.failure === "none";
+        var ready = choice.failure && (!needsLevel || choice.severity);
+        el("ship").disabled = !(ready && phase === "IDLE");
+        el("builder").style.opacity = phase === "IDLE" ? "1" : "0.45";
+      }
+
+      function select(container, attr, value) {
+        Array.prototype.forEach.call(container.querySelectorAll("button"), function (b) {
+          b.classList.toggle("selected", b.getAttribute(attr) === String(value));
+        });
+      }
+
+      el("choices").addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b) return;
+        choice.failure = b.getAttribute("data-failure");
+        if (choice.failure === "none") choice.severity = null;
+        select(el("choices"), "data-failure", choice.failure);
+        refreshBuilder();
+      });
+      el("levels").addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b) return;
+        choice.severity = Number(b.getAttribute("data-severity"));
+        select(el("levels"), "data-severity", choice.severity);
+        refreshBuilder();
+      });
+      el("initials").addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b) return;
+        var node = b.parentElement.querySelector("[data-letter]");
+        var code = node.textContent.charCodeAt(0) - 65 + Number(b.getAttribute("data-step"));
+        node.textContent = String.fromCharCode(65 + ((code + 26) % 26));
+      });
+
+      el("ship").addEventListener("click", function () {
+        el("notice").textContent = "";
+        api("POST", "/admin/round/arm", {
+          failure: choice.failure, severity: choice.severity || 0, initials: initials()
+        }).then(function (r) {
+          if (r.status !== 201) el("notice").textContent = r.data.error || "Could not start the round";
+          else poll();
+        });
+      });
+      el("abort").addEventListener("click", function () { api("POST", "/admin/round/abort").then(poll); });
+      el("clear-board").addEventListener("click", function () {
+        if (window.confirm("Remove every leaderboard entry?")) api("POST", "/admin/leaderboard/clear").then(poll);
+      });
+      el("reset").addEventListener("click", function () {
+        if (window.confirm("Stop the round and reset the flag?")) api("POST", "/admin/round/reset").then(poll);
+      });
+
+      function render(state) {
+        var r = state.round;
+        phase = r.phase;
+        var text = PHASE_TEXT[phase] || phase;
+        var detail = "";
+        if (phase === "ARMED") {
+          text += " " + Math.ceil(r.countdown_ms / 1000);
+          detail = r.initials + " is shipping: " + LABELS[r.failure];
+        } else if (phase === "ROLLING") {
+          detail = (r.elapsed_ms / 1000).toFixed(1) + " s, step " + ((r.step_index || 0) + 1) + " of " + r.step_count +
+            ", " + (r.counts.affected || 0) + " users affected";
+        } else if (phase === "CAUGHT") {
+          detail = "Caught in " + (r.final_ms / 1000).toFixed(1) + " s. " + (r.counts.affected || 0) +
+            " users affected, " + (r.counts.protected || 0) + " protected.";
+        } else if (phase === "IDLE") {
+          detail = r.message || "Pick what to ship.";
+        } else {
+          detail = r.message || "";
+        }
+        el("live-phase").textContent = text;
+        el("live-detail").textContent = detail;
+        el("abort").disabled = !(phase === "ARMED" || phase === "ROLLING");
+        el("status").textContent = "Live. " + state.users + " users, " + state.phones_active + " phones, " + state.walls + " walls.";
+        var rows = (state.leaderboard || []).slice(0, 10).map(function (entry, i) {
+          var tr = document.createElement("tr");
+          [i + 1, entry.initials, LABELS[entry.failure] || entry.failure, entry.severity,
+            (entry.time_ms / 1000).toFixed(1) + " s", entry.affected].forEach(function (value) {
+            var td = document.createElement("td"); td.textContent = String(value); tr.appendChild(td);
+          });
+          return tr;
+        });
+        el("board").replaceChildren.apply(el("board"), rows);
+        refreshBuilder();
+      }
+
+      function poll() {
+        return api("GET", "/admin/state").then(function (r) {
+          if (r.status === 401 || r.status === 503) { lock(r.status === 503 ? "The console PIN is not configured." : "Wrong PIN."); return false; }
+          if (r.status === 200) render(r.data);
+          return true;
+        }).catch(function () { el("status").textContent = "Reconnecting"; return true; });
+      }
+
+      function lock(message) {
+        sessionStorage.removeItem("btr_pin"); pin = "";
+        el("main").hidden = true; el("gate").hidden = false;
+        el("gate-notice").textContent = message || "";
+      }
+
+      function unlock() {
+        poll().then(function (ok) {
+          if (!ok) return;
+          sessionStorage.setItem("btr_pin", pin);
+          el("gate").hidden = true; el("main").hidden = false;
+        });
+      }
+
+      el("gate-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        pin = el("pin").value; el("pin").value = "";
+        unlock();
+      });
+
+      setInterval(function () { if (pin && !el("main").hidden) poll(); }, 1000);
+      if (pin) unlock();
+      refreshBuilder();
+    })();
+  </script>
+</body>
+</html>

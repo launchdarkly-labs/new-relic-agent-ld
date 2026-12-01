@@ -160,6 +160,8 @@
 
   function bannerText(r) {
     switch (r.phase) {
+      case "ARMED":
+        return "Get ready";
       case "ROLLING":
         return "Shipping " + (FAILURE_LABELS[r.failure] || "a release");
       case "CAUGHT":
@@ -190,7 +192,17 @@
     }
     setText("banner", bannerText(r));
 
-    const idle = r.phase === "IDLE" || r.phase === "RESETTING";
+    // Nothing exists at LaunchDarkly until the countdown ends, so ARMED reads as idle too.
+    const idle = r.phase === "IDLE" || r.phase === "RESETTING" || r.phase === "ARMED";
+    const what =
+      (FAILURE_LABELS[r.failure] || "a release") + (r.severity ? ", level " + r.severity : "");
+    setText("player", !idle && r.initials ? r.initials + " shipped " + what : "");
+    if (r.phase === "ARMED") {
+      setText("countdown", String(Math.ceil((r.countdown_ms || 0) / 1000)));
+      setText("armed-who", (r.initials || "Someone") + " is about to ship");
+      setText("armed-what", what);
+    }
+    renderBoard(r.leaderboard || []);
     setText("timer", ((r.elapsed_ms || 0) / 1000).toFixed(1));
     const counts = r.counts || {};
     setText("affected", String(idle ? 0 : counts.affected || 0));
@@ -262,6 +274,39 @@
       );
     }
     setText("phone-count", phones.size === 1 ? "1 phone" : phones.size + " phones");
+  }
+
+  function renderBoard(entries) {
+    const list = el("board");
+    const signature = JSON.stringify(entries.slice(0, 3));
+    if (list.dataset.signature === signature) return;
+    list.dataset.signature = signature;
+    if (!entries.length) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "No release has been caught yet. Be the first.";
+      list.replaceChildren(li);
+      return;
+    }
+    list.replaceChildren(
+      ...entries.slice(0, 3).map((entry, i) => {
+        const li = document.createElement("li");
+        const cells = [
+          ["n", String(i + 1)],
+          ["who", entry.initials],
+          ["", (FAILURE_LABELS[entry.failure] || entry.failure).replace(/^an? /, "")],
+          ["", (entry.time_ms / 1000).toFixed(1) + " s"],
+          ["", entry.affected + " affected"],
+        ];
+        cells.forEach(([cls, text]) => {
+          const span = document.createElement("span");
+          if (cls) span.className = cls;
+          span.textContent = text;
+          li.append(span);
+        });
+        return li;
+      })
+    );
   }
 
   function applyCount(n) {

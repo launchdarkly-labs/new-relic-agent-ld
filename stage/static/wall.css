@@ -74,6 +74,7 @@ h1, h2 {
   padding: 0 2vw;
 }
 .top h1 { font-size: calc(var(--u) * 3.6); }
+.player { font-size: calc(var(--u) * 1.9); color: var(--lime); min-height: 1.2em; }
 .banner {
   font-family: var(--display);
   font-weight: 700;
@@ -202,6 +203,20 @@ body[data-phase="CAUGHT"] .counter.timer .value { color: var(--cyan); }
 .dot.err { background: var(--dot-error); }
 .dot.phone { background: transparent; border: 0.3vh solid var(--dot-phone); }
 
+/* IDLE shows the attract block, ARMED the countdown, every other phase the counters. */
+.attract, .armed { display: none; align-items: center; justify-content: center; gap: 2.4vw; min-height: calc(var(--u) * 19); }
+body[data-phase="IDLE"] .attract, body[data-phase="RESETTING"] .attract { display: flex; }
+body[data-phase="ARMED"] .armed { display: flex; }
+body[data-phase="IDLE"] .counters, body[data-phase="RESETTING"] .counters, body[data-phase="ARMED"] .counters { display: none; }
+.qr-big { height: 19vh; width: 19vh; border-radius: 1vh; display: block; }
+.attract .headline, .armed .headline { font-family: var(--display); font-weight: 700; font-size: calc(var(--u) * 5); line-height: 1.1; color: var(--white); }
+.attract .url, .armed .url { font-size: calc(var(--u) * 3.4); color: var(--lime); margin-top: 1vh; }
+.attract .source { margin-top: 0.8vh; }
+.countdown { font-family: var(--display); font-weight: 700; font-size: calc(var(--u) * 17); line-height: 1; color: var(--lime); font-variant-numeric: tabular-nums; min-width: 1.2em; text-align: center; }
+body[data-phase="ARMED"] .banner { color: var(--lime); }
+/* The attract block already shows the QR code, so the footer copy steps aside while idle. */
+body[data-phase="IDLE"] .bottom .join, body[data-phase="RESETTING"] .bottom .join { visibility: hidden; }
+
 /* Phones strip: readable nicknames, each with a dot showing that phone's last order */
 .phones-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.2vw; align-items: start; }
 .phones-head { display: flex; flex-direction: column; gap: 0.3vh; }
@@ -235,7 +250,14 @@ body[data-phase="CAUGHT"] .counter.timer .value { color: var(--cyan); }
   font-size: calc(var(--u) * 1.8);
   color: var(--gray-02);
 }
-.bottom .slot:last-child { text-align: right; }
+.board { justify-self: end; min-width: 0; }
+.board-head { display: flex; align-items: baseline; gap: 1vw; }
+.board-head .title { font-family: var(--display); font-weight: 700; font-size: calc(var(--u) * 2.4); color: var(--white); }
+#board { list-style: none; margin: 0.6vh 0 0; padding: 0; display: grid; gap: 0.3vh; }
+#board li { display: grid; grid-template-columns: 2.4vw 5vw minmax(0, 15vw) 8vw 12vw; gap: 1vw; font-size: calc(var(--u) * 2.2); color: var(--white); align-items: baseline; }
+#board li .who { font-family: var(--display); font-weight: 700; color: var(--lime); }
+#board li .n { color: var(--gray-02); }
+#board li.empty { display: block; color: var(--gray-02); }
 .join { display: flex; align-items: center; gap: 1.4vw; }
 .join .qr { height: 12.5vh; width: 12.5vh; border-radius: 0.8vh; display: block; }
 .join .cta { font-family: var(--display); font-weight: 700; font-size: calc(var(--u) * 3.4); color: var(--white); }
