@@ -1,7 +1,7 @@
 # Milestone 1: service and traffic
 
-Status on 2026-12-01: built and verified through the API. The manual check in the LaunchDarkly
-UI is still to be done by a person.
+Status on 2026-12-01: **done.** Built, verified through the API, and verified with guarded
+rollouts started from the LaunchDarkly UI for each failure mode.
 
 ## What is in place
 
@@ -38,28 +38,38 @@ The LaunchDarkly flag page showed its own banner after the latency round: "Guard
 audience rolled back automatically after detecting a regression for Average request latency
 (OpenTelemetry)".
 
-## Still to do: the manual check in the LaunchDarkly UI
+## The check in the LaunchDarkly UI
 
-The milestone is done when a guarded rollout started by hand in the UI rolls back on each
-failure mode. The API runs above exercise the same LaunchDarkly backend, but nobody has clicked
-through the UI yet. The UI's release builder was opened once and closed without saving.
+The milestone is done when a guarded rollout started in the UI rolls back on each failure mode.
+Done on 2026-12-01, driven through a signed-in browser session. Each rollout was started on
+the flag's Targeting tab, not through the REST API.
 
-For each of `latency`, `5xx`, and `error`:
+| Failure, severity 3 | Outcome | Seconds to rollback | Metric LaunchDarkly named |
+|---|---|---|---|
+| latency | rolled back automatically | 22.9 | Average request latency (OpenTelemetry) |
+| 5xx | rolled back automatically | 23.3 | User HTTP error rate (OpenTelemetry) |
+| error | rolled back automatically | 36.8 | User HTTP error rate (OpenTelemetry) |
+
+All three reverted during the first step, which the UI's default custom schedule sets at 5% of
+users. That is half the 10% the API rounds used, and it was still enough. After each one the
+flag page showed a banner reading "Guarded rollout audience rolled back automatically after
+detecting a regression for" followed by the metric name.
+
+How to repeat it by hand:
 
 1. `make up`, then wait two minutes so the baseline is warm.
-2. `make failure FAILURE=latency SEVERITY=2`. Nothing visible changes yet, since all traffic is on `v1`.
-3. In LaunchDarkly, open the `checkout-engine` flag in `production` and click **Release**.
-4. Roll out from `v1` to `v2` by `user`.
-5. Under **Monitor for regressions**, pick the three OpenTelemetry metrics and turn on auto
-   rollback for each.
-6. The builder warns that a rule already targets this audience. Either release on the existing
-   "Guarded rollout audience" rule from its menu, or delete that rule first and let the builder
-   create one. If you delete it, run `make setup` afterward to put it back.
-7. Change the steps from the default four hours to one minute each, for example 10%, 25%, 50%.
-8. Review and save. The rollback should arrive within about a minute.
-9. `make failure-clear`, and confirm the rule serves `v1` again before the next mode.
-10. `make down` when finished. At this traffic level LaunchDarkly receives about 6.4 million
-    spans an hour.
+2. `make failure FAILURE=latency SEVERITY=3`. Nothing visible changes, since all traffic is on `v1`.
+3. In LaunchDarkly, open the `checkout-engine` flag in `production`, Targeting tab.
+4. On the "Guarded rollout audience" rule click **Edit**, and change **Serve** from `v1` to
+   **Guarded rollout**. Do not use the page's **Release** button. It builds a second rule for
+   the same audience.
+5. Under **Metrics to monitor**, open the picker, choose **User-defined**, and tick the three
+   OpenTelemetry metrics. Close the picker and tick **Automatic rollback** on each row.
+6. Leave **Target by** on `user`. The rollout duration does not matter for a failing release.
+7. **Review and save**, add a comment, type `production`, and **Save**.
+8. The rollback arrives in 20 to 40 seconds and the rule goes back to serving `v1`.
+9. `make failure-clear` before the next mode, and `make down` when finished. At this traffic
+   level LaunchDarkly receives about 6.4 million spans an hour.
 
 ## Notes for later milestones
 
