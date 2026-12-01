@@ -50,6 +50,7 @@ services:
     env_file: ${ENV_FILE:-.env}
     environment:
       REDIS_URL: redis://redis:6379/0
+      SHOP_URL: http://shop:8080
     ports:
       # Loopback only: for `make round` and local debugging. The public path is Caddy.
       - "127.0.0.1:8000:8000"

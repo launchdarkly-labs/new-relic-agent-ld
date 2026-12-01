@@ -2,7 +2,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 ENV := set -a; [ -f .env ] && source .env; set +a;
 
-.PHONY: up down setup test lint failure failure-show failure-clear caddy-validate round round-abort spike-round spike-local spike-nrql spike-schedule spike-matrix soak venv
+.PHONY: up down setup test lint failure failure-show failure-clear caddy-validate round round-abort sim-phones spike-round spike-local spike-nrql spike-schedule spike-matrix soak venv
 
 venv:            ## create the local virtualenv with pinned deps
 	uv venv --python 3.12 .venv
@@ -44,6 +44,10 @@ round:           ## run one full round through stage and follow it on the wall
 
 round-abort:     ## operator stop for the running round
 	docker compose exec -T stage python -m stage.cli abort
+
+PHONES ?= 50
+sim-phones:      ## simulated phones join over HTTPS and play through one round
+	$(ENV) $(PY) scripts/sim_phones.py --phones $(PHONES)
 
 # make spike-round FAILURE=latency SEVERITY=2 STEPS=10:60,25:60,50:60
 STEPS ?= 10:60,25:60,50:60
