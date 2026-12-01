@@ -2,7 +2,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 ENV := set -a; [ -f .env ] && source .env; set +a;
 
-.PHONY: up down setup test lint round spike-local spike-nrql spike-schedule spike-matrix soak venv
+.PHONY: up down setup test lint failure failure-show failure-clear caddy-validate round spike-local spike-nrql spike-schedule spike-matrix soak venv
 
 venv:            ## create the local virtualenv with pinned deps
 	uv venv --python 3.12 .venv
@@ -22,6 +22,19 @@ test:            ## unit tests
 
 lint:            ## ruff format + check
 	$(PY) -m ruff format . && $(PY) -m ruff check .
+
+# make failure FAILURE=latency SEVERITY=2   (then start a guarded rollout in the LaunchDarkly UI)
+failure:         ## set the failure mode the new version applies
+	$(ENV) REDIS_URL=redis://localhost:6379/0 $(PY) scripts/failure.py set $(FAILURE) $(SEVERITY)
+
+failure-show:    ## show the current failure mode
+	$(ENV) REDIS_URL=redis://localhost:6379/0 $(PY) scripts/failure.py show
+
+failure-clear:   ## clear the failure mode
+	$(ENV) REDIS_URL=redis://localhost:6379/0 $(PY) scripts/failure.py clear
+
+caddy-validate:  ## check the Caddyfile
+	docker run --rm -v $(PWD)/caddy/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2.11.9-alpine caddy validate --config /etc/caddy/Caddyfile
 
 # make round FAILURE=latency SEVERITY=2 STEPS=10:60,25:60,50:60
 FAILURE ?= latency

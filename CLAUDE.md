@@ -33,7 +33,8 @@ The full build spec is `SPEC.md`. Read it before writing code. Work through its 
 shop/        service under release (the only New Relic-instrumented, flag-evaluating service)
 stage/       wall, phone page, console, game state, LaunchDarkly and New Relic API clients
 swarm/       synthetic traffic
-scripts/     setup_ld.py, spike scripts, calibration
+caddy/       Caddyfile for the single HTTPS origin
+scripts/     setup_ld.py, failure.py, spike scripts, calibration
 docs/        spike-results.md, runbook.md
 SPEC.md
 CLAUDE.md
@@ -49,6 +50,8 @@ Create these as you build, and keep this list accurate.
 - `make down`: stop everything
 - `make setup`: run `scripts/setup_ld.py`
 - `make test`: unit tests
+- `make failure FAILURE=latency SEVERITY=2`: set the failure mode in Redis; `make failure-show`, `make failure-clear`
+- `make caddy-validate`: check the Caddyfile
 - `make round FAILURE=latency SEVERITY=2`: run one full round from the command line
 - `make soak`: four-hour soak test (Milestone 6, not built yet)
 - `make lint`: `ruff format` and `ruff check`
