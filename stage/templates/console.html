@@ -48,6 +48,12 @@
       font: inherit; font-size: 28px; width: 100%; padding: 14px; margin: 14px 0;
       background: transparent; color: var(--white); border: 2px solid var(--gray-04); border-radius: 14px;
     }
+    a.link {
+      display: block; text-decoration: none; text-align: center;
+      font-family: "Sora", sans-serif; font-weight: 700; font-size: 20px; color: var(--white);
+      border: 2px solid var(--blue); border-radius: 14px; padding: 18px 16px; min-height: 64px;
+    }
+    a.link:not([href]) { border-color: var(--gray-04); color: var(--gray-04); }
     table { width: 100%; border-collapse: collapse; font-size: 16px; }
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--gray-04); }
     th { color: var(--gray-02); font-weight: 400; }
@@ -115,6 +121,13 @@
       <button class="danger" id="reset">Reset<small>Stop everything and clean the flag</small></button>
       <button class="danger" id="clear-board">Clear leaderboard<small>Remove every entry</small></button>
       <button id="replay" disabled>Replay mode<small>Arrives in Milestone 6</small></button>
+    </div>
+
+    <h2>Look closer</h2>
+    <div class="ops links">
+      <a class="link" id="link-ld" target="_blank" rel="noopener">LaunchDarkly<small>The flag's Monitoring tab</small></a>
+      <a class="link" id="link-nr-traces" target="_blank" rel="noopener">New Relic traces<small>For the latest round</small></a>
+      <a class="link" id="link-nr-query" target="_blank" rel="noopener">New Relic query<small>The wall panel's numbers</small></a>
     </div>
 
     <h2>Leaderboard</h2>
@@ -263,6 +276,7 @@
           if (!ok) return;
           sessionStorage.setItem("btr_pin", pin);
           el("gate").hidden = true; el("main").hidden = false;
+          loadLinks();
         });
       }
 
@@ -271,6 +285,20 @@
         pin = el("pin").value; el("pin").value = "";
         unlock();
       });
+
+      function setLink(id, href) {
+        if (href) el(id).setAttribute("href", href); else el(id).removeAttribute("href");
+      }
+      function loadLinks() {
+        if (!pin || el("main").hidden) return;
+        api("GET", "/admin/links").then(function (r) {
+          if (r.status !== 200) return;
+          setLink("link-ld", r.data.launchdarkly_monitoring);
+          setLink("link-nr-traces", r.data.newrelic_traces);
+          setLink("link-nr-query", r.data.newrelic_query);
+        }).catch(function () {});
+      }
+      setInterval(loadLinks, 5000);
 
       setInterval(function () { if (pin && !el("main").hidden) poll(); }, 1000);
       if (pin) unlock();

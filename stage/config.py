@@ -39,6 +39,12 @@ class Settings:
     phone_max_sessions: int = 200
     phone_order_interval: float = 1.5
     phone_active_seconds: float = 30.0
+    nr_user_key: str = ""
+    nr_account_id: str = ""
+    nr_app_name: str = "break-the-release-shop"
+    nr_graphql_url: str = "https://api.newrelic.com/graphql"
+    nr_panel_window_seconds: int = 30
+    nr_panel_interval_seconds: float = 5.0
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -66,4 +72,10 @@ class Settings:
             phone_max_sessions=int(e.get("PHONE_MAX_SESSIONS", "200")),
             phone_order_interval=float(e.get("PHONE_ORDER_INTERVAL_SECONDS", "1.5")),
             phone_active_seconds=float(e.get("PHONE_ACTIVE_SECONDS", "30")),
+            nr_user_key=e.get("NEW_RELIC_USER_KEY", ""),
+            nr_account_id=e.get("NEW_RELIC_ACCOUNT_ID", ""),
+            nr_app_name=e.get("NEW_RELIC_APP_NAME", "break-the-release-shop"),
+            nr_graphql_url=e.get("NEW_RELIC_GRAPHQL_URL", "https://api.newrelic.com/graphql"),
+            nr_panel_window_seconds=int(e.get("NR_PANEL_WINDOW_SECONDS", "30")),
+            nr_panel_interval_seconds=float(e.get("NR_PANEL_INTERVAL_SECONDS", "5")),
         )

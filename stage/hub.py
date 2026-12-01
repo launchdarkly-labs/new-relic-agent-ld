@@ -10,6 +10,7 @@ from typing import Any
 import redis.asyncio as aioredis
 from fastapi import WebSocket
 
+from stage.nr_api import NewRelicPanel
 from stage.phones import Phones
 from stage.registry import RoundTracker, UserRegistry
 from stage.rounds import RoundController
@@ -30,11 +31,13 @@ class WallHub:
         tracker: RoundTracker,
         controller: RoundController,
         phones: Phones,
+        panel: NewRelicPanel | None = None,
     ) -> None:
         self.registry = registry
         self.tracker = tracker
         self.controller = controller
         self.phones = phones
+        self.panel = panel
         self.sockets: set[WebSocket] = set()
         self.phone_sockets: set[WebSocket] = set()
         self._changes: dict[int, int] = {}
@@ -59,7 +62,12 @@ class WallHub:
     def hello(self) -> dict[str, Any]:
         users = self.registry.snapshot()
         users["p"] = self.phone_rings()
-        return {"t": "hello", "users": users, "round": self.controller.public()}
+        return {
+            "t": "hello",
+            "users": users,
+            "round": self.controller.public(),
+            "nr": self.panel.public() if self.panel else None,
+        }
 
     async def connect(self, ws: WebSocket) -> bool:
         if len(self.sockets) >= MAX_WALLS:
@@ -94,6 +102,7 @@ class WallHub:
             "n": len(self.registry),
             "p": self.phone_rings(),
             "round": self.controller.public(),
+            "nr": self.panel.public() if self.panel else None,
         }
 
     async def broadcast(self, message: dict[str, Any]) -> None:

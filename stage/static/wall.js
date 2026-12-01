@@ -276,6 +276,42 @@
     setText("phone-count", phones.size === 1 ? "1 phone" : phones.size + " phones");
   }
 
+  const SLOW_MS = 300;
+
+  function renderNewRelic(nr) {
+    if (!nr) return;
+    const byVariation = {};
+    (nr.rows || []).forEach((row) => {
+      byVariation[row.variation] = row;
+    });
+    document.querySelectorAll(".nr-version").forEach((block) => {
+      const row = nr.connected ? byVariation[block.dataset.variation] : null;
+      const p95 = block.querySelector('[data-field="p95"]');
+      const err = block.querySelector('[data-field="err"]');
+      const count = block.querySelector('[data-field="count"]');
+      if (!row || !row.requests) {
+        [p95, err].forEach((node) => {
+          node.textContent = nr.connected ? "No traffic" : "No data";
+          node.className = "value empty";
+        });
+        count.textContent = "";
+        return;
+      }
+      p95.textContent = row.p95_ms === null ? "No data" : Math.round(row.p95_ms) + " ms";
+      p95.className = "value" + (row.p95_ms !== null && row.p95_ms >= SLOW_MS ? " slow" : "");
+      err.textContent = row.error_pct.toFixed(row.error_pct >= 10 ? 0 : 1) + "%";
+      err.className = "value" + (row.error_pct >= 1 ? " bad" : "");
+      count.textContent = row.requests.toLocaleString("en-US") + " sampled requests";
+    });
+    let status;
+    if (nr.connected) {
+      status = "Last " + nr.window_s + " seconds in New Relic. Updated " + Math.round(nr.age_s || 0) + " s ago.";
+    } else {
+      status = nr.error || "Waiting for New Relic";
+    }
+    setText("nr-status", status);
+  }
+
   function renderBoard(entries) {
     const list = el("board");
     const signature = JSON.stringify(entries.slice(0, 3));
@@ -347,6 +383,7 @@
       }
     }
     if (msg.round) renderRound(msg.round);
+    if (msg.nr !== undefined) renderNewRelic(msg.nr);
     renderPhones();
   }
 

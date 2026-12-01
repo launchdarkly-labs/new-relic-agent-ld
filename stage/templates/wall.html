@@ -106,7 +106,21 @@
         <h2 id="nr-title">New Relic</h2>
       </div>
       <p class="source">Latency and error rate by version, queried from New Relic</p>
-      <p class="pending">Not connected yet. This panel arrives in Milestone 5.</p>
+      <div class="nr-rows" id="nr-rows">
+        <div class="nr-version" data-variation="v1">
+          <h3>Current version</h3>
+          <div class="nr-stat"><span class="label">P95 latency</span><span class="value" data-field="p95">No data</span></div>
+          <div class="nr-stat"><span class="label">Error rate</span><span class="value" data-field="err">No data</span></div>
+          <div class="nr-count" data-field="count"></div>
+        </div>
+        <div class="nr-version" data-variation="v2">
+          <h3>New version</h3>
+          <div class="nr-stat"><span class="label">P95 latency</span><span class="value" data-field="p95">No data</span></div>
+          <div class="nr-stat"><span class="label">Error rate</span><span class="value" data-field="err">No data</span></div>
+          <div class="nr-count" data-field="count"></div>
+        </div>
+      </div>
+      <p class="source" id="nr-status">Waiting for New Relic</p>
     </section>
   </main>
 

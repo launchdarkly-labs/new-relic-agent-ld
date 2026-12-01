@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -33,6 +34,8 @@ from shop.logging_setup import configure_logging
 from stage.config import Settings
 from stage.hub import WallHub
 from stage.ld_api import LDApi
+from stage.links import ld_monitoring_url, nr_query_url, nr_traces_url
+from stage.nr_api import NewRelic, NewRelicError, NewRelicPanel
 from stage.phones import COOKIE_NAME, SESSION_TTL_SECONDS, Phones, qr_svg
 from stage.registry import RoundTracker, UserRegistry
 from stage.rounds import RoundBusy, RoundController, RoundError
@@ -74,6 +77,7 @@ def create_app(
     ld: Any = None,
     store: Any = None,
     shop_order: Any = None,
+    nr: Any = None,
     background: bool = True,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
@@ -106,7 +110,19 @@ def create_app(
             order_interval=settings.phone_order_interval,
             active_seconds=settings.phone_active_seconds,
         )
-        hub = WallHub(registry, tracker, controller, phones)
+        the_nr = nr or NewRelic(
+            settings.nr_user_key,
+            settings.nr_account_id,
+            settings.nr_app_name,
+            settings.ld_flag_key,
+            url=settings.nr_graphql_url,
+        )
+        panel = NewRelicPanel(
+            the_nr, settings.nr_panel_window_seconds, settings.nr_panel_interval_seconds
+        )
+        hub = WallHub(registry, tracker, controller, phones, panel)
+        app.state.nr = the_nr
+        app.state.panel = panel
         app.state.controller = controller
         app.state.hub = hub
         app.state.phones = phones
@@ -130,6 +146,7 @@ def create_app(
             await controller.load()
             tasks.append(asyncio.create_task(hub.run_ticker()))
             tasks.append(asyncio.create_task(hub.run_phone_ticker()))
+            tasks.append(asyncio.create_task(panel.run()))
             if redis_client is not None:
                 tasks.append(asyncio.create_task(hub.run_pump(redis_client)))
             sdk_client = await asyncio.to_thread(
@@ -143,6 +160,8 @@ def create_app(
                 task.cancel()
             if shop_client is not None:
                 await shop_client.aclose()
+            if nr is None:
+                await the_nr.aclose()
             if sdk_client is not None:
                 await asyncio.to_thread(sdk_client.close)
             if redis_client is not None:
@@ -330,6 +349,54 @@ def create_app(
         except RoundError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
         return JSONResponse({"round": controller.public()}, status_code=201)
+
+    @app.get("/admin/links")
+    async def admin_links(x_console_pin: str | None = Header(default=None)) -> dict[str, Any]:
+        """Deep links for the operator. The New Relic ones cover the latest round's window."""
+        require_pin(x_console_pin)
+        the_nr: NewRelic = app.state.nr
+        state = app.state.controller.state
+        now_ms = int(time.time() * 1000)
+        begin = (state.started_at_ms or now_ms - 10 * 60 * 1000) - 30_000
+        end = (state.ended_at_ms or now_ms) + 90_000
+        links: dict[str, Any] = {
+            "launchdarkly_monitoring": ld_monitoring_url(
+                settings.ld_api_base,
+                settings.ld_project_key,
+                settings.ld_flag_key,
+                settings.ld_env_key,
+            ),
+            "newrelic_traces": None,
+            "newrelic_query": None,
+            "window": {"begin_ms": begin, "end_ms": end, "round_id": state.round_id},
+        }
+        if the_nr.configured:
+            links["newrelic_query"] = nr_query_url(
+                the_nr.account_id, the_nr.panel_query(since_ms=begin, until_ms=end)
+            )
+            try:
+                guid = await the_nr.entity_guid()
+            except (NewRelicError, httpx.HTTPError):
+                guid = None
+            if guid:
+                links["newrelic_traces"] = nr_traces_url(the_nr.account_id, guid, begin, end)
+        return links
+
+    @app.get("/admin/newrelic")
+    async def admin_newrelic(
+        since_ms: int, until_ms: int, x_console_pin: str | None = Header(default=None)
+    ) -> JSONResponse:
+        """The panel's query for a fixed window, to compare against New Relic's own UI."""
+        require_pin(x_console_pin)
+        the_nr: NewRelic = app.state.nr
+        nrql = the_nr.panel_query(since_ms=since_ms, until_ms=until_ms)
+        try:
+            rows = await the_nr.panel(since_ms=since_ms, until_ms=until_ms)
+        except (NewRelicError, httpx.HTTPError) as exc:
+            return JSONResponse({"error": str(exc), "nrql": nrql}, status_code=502)
+        return JSONResponse(
+            {"rows": rows, "nrql": nrql, "open_in_newrelic": nr_query_url(the_nr.account_id, nrql)}
+        )
 
     @app.post("/admin/leaderboard/clear")
     async def admin_clear_board(x_console_pin: str | None = Header(default=None)) -> dict[str, Any]:
