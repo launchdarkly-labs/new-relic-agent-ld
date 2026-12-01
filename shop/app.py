@@ -71,6 +71,17 @@ def publish_event(event: dict[str, Any]) -> None:
             _publish_warned = True
 
 
+def tag_transaction(variation: str) -> None:
+    """Record the evaluated variation on the New Relic transaction.
+
+    The agent's hook writes ``feature_flag.*`` on a span. Span events take a few minutes to
+    become queryable in New Relic; Transaction events take seconds, and already carry
+    ``http.statusCode`` and ``duration``. The wall's New Relic panel facets Transaction events
+    by this attribute. It is the value the single flag evaluation returned, nothing more.
+    """
+    newrelic.agent.add_custom_attribute("checkout.variation", variation)
+
+
 def outcome_for(status: int, duration_ms: float) -> str:
     if status >= 500:
         return "error"
@@ -100,6 +111,7 @@ def checkout() -> tuple[Response, int]:
     # Exactly one flag evaluation per transaction (CLAUDE.md rule 2).
     context = build_context(user_key, CONTEXT_MODE, request_key)
     variation = ld_client.variation(FLAG_KEY, context, "v1")
+    tag_transaction(variation)
 
     mode: FailureMode = failure_reader.read()
     status = 200

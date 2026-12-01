@@ -94,3 +94,19 @@ def test_phone_flag_must_be_boolean_true(client, shop_app, monkeypatch):
     client.post("/api/checkout", json={"user": "u-9", "phone": "yes"})
     client.post("/api/checkout", json={"user": "u-9", "phone": True})
     assert [e["p"] for e in published] == [False, True]
+
+
+def test_variation_is_recorded_on_the_transaction_for_new_relic(client, shop_app, monkeypatch):
+    module, td = shop_app
+    from shop.failure import FailureMode
+
+    tagged = []
+    monkeypatch.setattr(
+        module.newrelic.agent, "add_custom_attribute", lambda k, v: tagged.append((k, v))
+    )
+    client.post("/api/checkout", json={"user": "u-tag"})
+    td.update(td.flag("checkout-engine").variations("v1", "v2").variation_for_all(1))
+    monkeypatch.setattr(module.failure_reader, "read", lambda: FailureMode("error", 3, rate=1.0))
+    client.post("/api/checkout", json={"user": "u-tag"})  # recorded even when the request raises
+    td.update(td.flag("checkout-engine").variations("v1", "v2").variation_for_all(0))
+    assert tagged == [("checkout.variation", "v1"), ("checkout.variation", "v2")]
