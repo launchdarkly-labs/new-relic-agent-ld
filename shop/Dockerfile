@@ -7,4 +7,4 @@ ENV PYTHONUNBUFFERED=1
 EXPOSE 8080
 # Agent first: newrelic-admin starts the agent before gunicorn imports the app.
 CMD ["newrelic-admin", "run-program", "gunicorn", "--bind", "0.0.0.0:8080", \
-     "--workers", "1", "--threads", "16", "--timeout", "30", "--access-logfile", "-", "shop.app:app"]
+     "--workers", "1", "--threads", "16", "--timeout", "30", "--keep-alive", "75", "shop.app:app"]

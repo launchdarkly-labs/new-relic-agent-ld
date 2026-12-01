@@ -64,3 +64,33 @@ def test_event_shape(shop_app):
     e = module._event("u", "v2", 200, 350.0, False, FailureMode("latency", 2))
     assert e["o"] == "slow" and e["f"] == "latency"
     json.dumps(e)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"user": ""},
+        {"user": "has space"},
+        {"user": "x" * 65},
+        {"user": 42},
+        {"user": "<script>"},
+    ],
+)
+def test_checkout_rejects_bad_user(client, payload):
+    r = client.post("/api/checkout", json=payload)
+    assert r.status_code == 400
+
+
+def test_checkout_rejects_non_json(client):
+    r = client.post("/api/checkout", data="hello", content_type="text/plain")
+    assert r.status_code == 400
+
+
+def test_phone_flag_must_be_boolean_true(client, shop_app, monkeypatch):
+    module, _ = shop_app
+    published = []
+    monkeypatch.setattr(module, "publish_event", lambda e: published.append(e))
+    client.post("/api/checkout", json={"user": "u-9", "phone": "yes"})
+    client.post("/api/checkout", json={"user": "u-9", "phone": True})
+    assert [e["p"] for e in published] == [False, True]
