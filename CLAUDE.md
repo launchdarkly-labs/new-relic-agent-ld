@@ -53,11 +53,12 @@ Create these as you build, and keep this list accurate.
 - `make failure FAILURE=latency SEVERITY=2`: set the failure mode in Redis; `make failure-show`, `make failure-clear`
 - `make caddy-validate`: check the Caddyfile
 - `make round FAILURE=latency SEVERITY=2`: run one full round through stage; `make round-abort` stops it
+- `make replay`: play the newest recorded round on the wall; `make replay-stop` returns to live
 - `make leaderboard-clear`: remove every leaderboard entry
 - `make ten-rounds`: ten rounds back to back through the console path, checking cleanup after each
 - `make sim-phones PHONES=50`: simulated phones join over HTTPS and play through one round
 - `make spike-round FAILURE=latency SEVERITY=2`: Milestone 0 script, one release straight through the REST API
-- `make soak`: four-hour soak test (Milestone 6, not built yet)
+- `make soak`: four-hour soak test; `make soak HOURS=0.25` for a quick run
 - `make lint`: `ruff format` and `ruff check`
 - `make spike-local`: offline proof of the agent hook's behaviour
 - `make spike-nrql`: New Relic queries for attribute names and cost

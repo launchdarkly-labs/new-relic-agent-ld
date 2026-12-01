@@ -55,6 +55,10 @@ services:
     environment:
       REDIS_URL: redis://redis:6379/0
       SHOP_URL: http://shop:8080
+      RECORDINGS_DIR: /data/recordings
+    volumes:
+      # Recorded rounds for replay mode. Kept across `make down`.
+      - stage_data:/data
     ports:
       # Loopback only: for `make round` and local debugging. The public path is Caddy.
       - "127.0.0.1:8000:8000"
@@ -85,6 +89,7 @@ services:
         condition: service_healthy
 
 volumes:
+  stage_data:
   redis_data:
   caddy_data:
   caddy_config:

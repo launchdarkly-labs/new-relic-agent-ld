@@ -2,7 +2,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 ENV := set -a; [ -f .env ] && source .env; set +a;
 
-.PHONY: up down setup test lint failure failure-show failure-clear caddy-validate round round-abort leaderboard-clear ten-rounds sim-phones spike-round spike-local spike-nrql spike-schedule spike-matrix soak venv
+.PHONY: up down setup test lint failure failure-show failure-clear caddy-validate round round-abort replay replay-stop leaderboard-clear ten-rounds sim-phones spike-round spike-local spike-nrql spike-schedule spike-matrix soak venv
 
 venv:            ## create the local virtualenv with pinned deps
 	uv venv --python 3.12 .venv
@@ -45,6 +45,12 @@ round:           ## run one full round through stage and follow it on the wall
 round-abort:     ## operator stop for the running round
 	docker compose exec -T stage python -m stage.cli abort
 
+replay:          ## play the newest recorded round on the wall, with the Recorded run badge
+	docker compose exec -T stage python -m stage.cli replay
+
+replay-stop:     ## stop the replay and return the wall to live
+	docker compose exec -T stage python -m stage.cli replay-stop
+
 leaderboard-clear: ## remove every leaderboard entry
 	docker compose exec -T stage python -m stage.cli clear-leaderboard
 
@@ -72,5 +78,8 @@ spike-schedule:  ## find the shortest step duration the release API accepts
 spike-matrix:    ## every failure mode and severity, one round each
 	$(ENV) REDIS_URL=redis://localhost:6379/0 $(PY) scripts/spike_matrix.py
 
-soak:            ## four-hour soak test (Milestone 6)
-	@echo "soak test arrives in Milestone 6"; exit 1
+# make soak            four hours
+# make soak HOURS=0.25 a quick run
+HOURS ?= 4
+soak:            ## rounds back to back for HOURS, with phones and stage restarts mid-round
+	$(ENV) $(PY) scripts/soak.py --hours $(HOURS)

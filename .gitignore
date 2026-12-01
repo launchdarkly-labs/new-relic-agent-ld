@@ -8,3 +8,4 @@ docs/spike-runs/*.json
 newrelic-python-agent.log
 docs/screenshots/
 .DS_Store
+docs/soak-runs/

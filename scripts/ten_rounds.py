@@ -26,21 +26,31 @@ def initials_for(i: int) -> str:
 
 
 class Stage:
+    """Talks to stage's admin API. Opens a new connection per call, so a stage restart between
+    calls never leaves it holding a dead one."""
+
     def __init__(self, url: str) -> None:
-        self.c = httpx.Client(
-            base_url=url, headers={"X-Console-Pin": os.environ.get("CONSOLE_PIN", "")}, timeout=30.0
-        )
+        self.url = url.rstrip("/")
+        self.headers = {"X-Console-Pin": os.environ.get("CONSOLE_PIN", ""), "Connection": "close"}
+
+    def _request(self, method: str, path: str, body: dict | None = None) -> httpx.Response:
+        return httpx.request(method, self.url + path, json=body, headers=self.headers, timeout=30.0)
 
     def state(self) -> dict:
-        return self.c.get("/admin/state").json()
+        return self._request("GET", "/admin/state").json()
 
     def post(self, path: str, body: dict | None = None) -> httpx.Response:
-        return self.c.post(path, json=body)
+        return self._request("POST", path, body)
 
     def wait(self, test, timeout: float, seen: list[str] | None = None) -> dict:  # noqa: ANN001
+        """Poll until ``test(state)`` is true. A stage that is restarting is waited out."""
         deadline = time.time() + timeout
         while time.time() < deadline:
-            s = self.state()
+            try:
+                s = self.state()
+            except (httpx.HTTPError, ValueError):
+                time.sleep(1.0)
+                continue
             phase = s["round"]["phase"]
             if seen is not None and (not seen or seen[-1] != phase):
                 seen.append(phase)
