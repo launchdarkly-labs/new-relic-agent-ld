@@ -1,5 +1,7 @@
 services:
   redis:
+    # Come back after a crash or a host reboot. A service stopped by hand stays stopped.
+    restart: unless-stopped
     image: redis:7.4.12-alpine
     # Keep the leaderboard, round state, and phone sessions across `make down`.
     command: ["redis-server", "--appendonly", "yes"]
@@ -14,6 +16,8 @@ services:
       retries: 10
 
   shop:
+    # Come back after a crash or a host reboot. A service stopped by hand stays stopped.
+    restart: unless-stopped
     build:
       context: .
       dockerfile: shop/Dockerfile
@@ -37,6 +41,8 @@ services:
       retries: 6
 
   swarm:
+    # Come back after a crash or a host reboot. A service stopped by hand stays stopped.
+    restart: unless-stopped
     build:
       context: .
       dockerfile: swarm/Dockerfile
@@ -48,6 +54,8 @@ services:
         condition: service_healthy
 
   stage:
+    # Come back after a crash or a host reboot. A service stopped by hand stays stopped.
+    restart: unless-stopped
     build:
       context: .
       dockerfile: stage/Dockerfile
@@ -72,6 +80,8 @@ services:
       retries: 6
 
   caddy:
+    # Come back after a crash or a host reboot. A service stopped by hand stays stopped.
+    restart: unless-stopped
     image: caddy:2.11.9-alpine
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
